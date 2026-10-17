@@ -1,0 +1,73 @@
+{
+  "locked_model": "Stage A epoch 3: MobileNetV3-Small + LSTM(256)",
+  "test_n": 34,
+  "test": {
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "specificity": 1.0,
+    "apcer": 0.0,
+    "bpcer": 0.0,
+    "acer": 0.0,
+    "tn": 17,
+    "fp": 0,
+    "fn": 0,
+    "tp": 17,
+    "confusion_matrix": [
+      [
+        17,
+        0
+      ],
+      [
+        0,
+        17
+      ]
+    ],
+    "n": 34
+  },
+  "accuracy_ci95": [
+    0.8984854458466762,
+    1.0
+  ],
+  "cpu": {
+    "n": 50,
+    "mean_ms": 452.8574466565624,
+    "median_ms": 452.21172900346573,
+    "std_sample_ms": 2.725150720475511,
+    "min_ms": 449.0592090005521,
+    "max_ms": 466.76825001486577,
+    "videos_per_second": 2.2082004113722324,
+    "equivalent_sampled_frames_per_second": 35.33120658195572
+  },
+  "mps": {
+    "n": 50,
+    "mean_ms": 4.937284177285619,
+    "median_ms": 4.922500011161901,
+    "std_sample_ms": 0.04047719321719776,
+    "min_ms": 4.88795799901709,
+    "max_ms": 5.027334002079442,
+    "videos_per_second": 202.54049880308327,
+    "equivalent_sampled_frames_per_second": 3240.6479808493323
+  },
+  "e2e_ms": {
+    "cpu": 839.0918496637217,
+    "mps": 401.8619074486196
+  },
+  "parameters": 1781538,
+  "model_bytes": 7257355,
+  "published_accuracy_percent": [
+    92.5,
+    91.67
+  ],
+  "published_acer_percent": [
+    7.39,
+    7.8
+  ],
+  "strict_head_to_head": false,
+  "validation_errors": 1,
+  "subject_independence": "UNKNOWN",
+  "cross_dataset": false,
+  "tests": 61,
+  "phase6_readiness": "READY"
+}

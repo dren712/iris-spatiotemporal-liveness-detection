@@ -1,0 +1,2 @@
+# Preserve original CSV bytes (Python csv writer uses CRLF); treat CR as a line ending.
+*.csv -text whitespace=cr-at-eol

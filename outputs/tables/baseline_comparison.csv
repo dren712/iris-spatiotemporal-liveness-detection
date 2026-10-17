@@ -1,0 +1,4 @@
+Method,Frame strategy,Spatial model,Temporal modeling,Accuracy (%),APCER (%),BPCER (%),ACER (%),Parameters,Model size,Source,Comparability
+Published reference (n=40),Laplacian best frame,EfficientNetB7 + iris quality metrics,No recurrent encoder described,92.50,5.26,9.52,7.39,>66M backbone reported; system N/R,N/R,"Kulloli & Biradar, Table 4 / Sec. VI","Different partition; reported values, including discrepancies"
+Published reference (n=60),Laplacian best frame,EfficientNetB7 + iris quality metrics,No recurrent encoder described,91.67,3.70,12.00,7.80,>66M backbone reported; system N/R,N/R,"Kulloli & Biradar, Table 4 / Sec. VI","Different partition; reported values, including discrepancies"
+Proposed (present test n=34),16 uniformly sampled frames,MobileNetV3-Small,"LSTM(256), one layer",100.00,0.00,0.00,0.00,1781538,7.257355 MB,Locked Phase 4 predictions,Present grouped video split; subjects unknown

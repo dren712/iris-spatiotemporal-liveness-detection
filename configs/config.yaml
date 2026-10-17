@@ -1,0 +1,33 @@
+data:
+  # Paths resolve relative to the project directory, not the shell directory.
+  discovery_roots: [data/raw/real, data/raw/fake]
+  sequence_length: 16
+  image_size: 224
+  preprocessing: whole  # whole or center; no unverified iris detector
+  center_crop_fraction: 1.0
+  train_ratio: 0.70
+  val_ratio: 0.15
+  test_ratio: 0.15
+  random_seed: 42
+  # Set only when a documented filename convention exists; named group subject.
+  subject_regex: null
+  # Conservatively keep matching Real/Fake recording prefixes in one split.
+  pair_regex: '^(?P<pair>D[0-9]+)_'
+training:
+  batch_size: 4
+  num_workers: 2
+labels:
+  real: 0
+  replay: 1
+model:
+  backbone: mobilenet_v3_small
+  pretrained: true
+  sequence_length: 16
+  image_size: 224
+  lstm_hidden_size: 256
+  lstm_num_layers: 1
+  bidirectional: false
+  dropout: 0.3
+  num_classes: 2
+  # Architecture sanity-test default only; Phase 4 strategy is not selected.
+  freeze_backbone: true

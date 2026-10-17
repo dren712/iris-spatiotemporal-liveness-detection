@@ -1,0 +1,255 @@
+% Compile from this directory: pdflatex final_paper_content.tex (twice).
+% Content package: author details and final venue/page-limit review remain editorial tasks.
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,graphicx,booktabs,array,url}
+\usepackage[hidelinks]{hyperref}
+\newcommand{\artifactfigure}[2]{\IfFileExists{#1}{\includegraphics[width=\linewidth]{#1}}{\fbox{\parbox{0.92\linewidth}{Figure placeholder: #2. See the figure map for the original artifact.}}}}
+\title{Lightweight Spatio-Temporal Deep Learning Framework for Iris Liveness Detection Against Video Replay Attacks}
+\author{\IEEEauthorblockN{Vaishali C. Kulloli, Maheshwari S. Biradar, Shreyas Sadavarte,\\Vedant Atul Shinde, Siddhi Bhogade, Sakshi Shevkari}}
+\begin{document}
+\maketitle
+\begin{abstract}
+Video replay attacks motivate iris presentation attack detection methods that consider more than a single selected image. Although best-frame analysis retains spatial detail, it does not explicitly represent the temporal ordering of a video. This paper presents a lightweight framework that combines a shared ImageNet-pretrained MobileNetV3-Small encoder with a unidirectional long short-term memory network. Sixteen uniformly sampled RGB frames are resized to 224 by 224 pixels, encoded into 576-dimensional features, and processed by a 256-unit temporal layer. After excluding six exact duplicate copies from 234 readable source videos, 228 unique videos were divided into training, validation, and test partitions using recording-prefix grouping. The selected frozen-backbone model achieved 97.06\% validation accuracy and 2.94\% average classification error rate. On the locked test partition of 34 videos, observed accuracy was 100.00\% and average classification error rate was 0.00\%; the nominal 95\% Wilson accuracy interval was 89.85\%--100.00\%. The model contains 1,781,538 parameters and occupies 7.26 MB. Mean Apple MPS model-only latency was 4.94 ms per video, while end-to-end file processing required 401.86 ms. These findings support feasibility on the evaluated dataset, but unknown subject independence, the small test set, and absent cross-dataset evaluation limit generalization claims. Published baseline results are discussed descriptively because evaluation partitions differ.
+\end{abstract}
+\begin{IEEEkeywords}
+iris liveness detection, presentation attack detection, video replay, MobileNetV3, LSTM, temporal modeling
+\end{IEEEkeywords}
+
+\section{Introduction}
+Iris presentation attack detection (PAD) addresses whether a presented sample should be accepted as bona fide, a task distinct from matching an iris to an enrolled identity. The literature encompasses multiple attack instruments and both static and dynamic countermeasures; success on a restricted evaluation does not establish that PAD is a solved problem~\cite{survey}. Video replay is the attack category considered here. The objective is binary classification of the supplied bona fide and replay videos, without making identity-recognition or broad attack-coverage claims.
+
+The reference approach of Kulloli and Biradar selects a frame using a Laplacian criterion and combines EfficientNetB7 processing with iris quality metrics~\cite{reference}. Selecting one frame provides a spatial representation but does not explicitly preserve an ordered sequence for temporal classification. This motivates examining several ordered observations from each video. Temporal variation could provide complementary evidence, but its contribution must ultimately be tested with controlled ablations.
+
+We implemented a shared MobileNetV3-Small encoder~\cite{mobilenet} followed by an LSTM~\cite{lstm}. Sharing the encoder across frames avoids constructing separate spatial networks for each time step. The lightweight motivation is assessed through the measured parameter count, serialized size, and device-specific runtime, rather than assumed deployment performance. Whole-frame preprocessing is retained because the implemented pipeline does not contain iris segmentation or an automatic region-of-interest detector.
+
+The contributions are: (1) an ordered, uniformly sampled 16-frame representation for iris-video replay analysis; (2) shared MobileNetV3-Small spatial feature extraction with 576 features per frame; (3) an implemented LSTM classifier that aggregates these features into a video-level decision; and (4) an evaluation with validation-only checkpoint selection, locked test predictions, PAD metrics, uncertainty analysis, and separate model-only and end-to-end timing. These contributions describe the implemented framework and its evidence; they do not establish first-of-kind novelty or isolate the causal benefit of temporal modeling.
+
+\section{Related Work}
+\subsection{Traditional Iris PAD}
+Czajka and Bowyer organize iris PAD into static/dynamic and passive/active approaches, distinguishing single-sample analysis from methods that examine sequences~\cite{survey}. Their survey covers the diversity of attack instruments and countermeasures. This distinction is useful here: detecting replay from several frames is a sequence-classification problem, whereas a frame-based descriptor has no explicit access to the ordering of the remaining video. Traditional feature extraction and conventional classification form part of the PAD literature reviewed by Safaa El-Din et al.~\cite{deep}. Neither iris recognition accuracy nor performance on a different attack category is treated as replay-detection evidence in this paper.
+
+\subsection{CNN-Based PAD and Generalization}
+Safaa El-Din et al. studied fine-tuned deep CNNs for face and iris PAD and included cross-dataset evaluation~\cite{deep}. Their work supports considering learned spatial representations while also treating transfer across datasets as a separate evaluation question. Li et al. proposed single-domain dynamic generalization for iris PAD using domain-invariant and domain-specific information within a meta-learning framework~\cite{domain}. This addresses unseen-domain behavior, which is not tested by the present within-dataset split. We do not transfer their generalization conclusions to our model.
+
+\subsection{Video Replay and Lightweight Temporal Modeling}
+The supplied replay reference uses Laplacian best-frame selection, EfficientNetB7, and iris quality metrics~\cite{reference}. Its reported evaluations provide context for the present study, but their test sizes and partitions differ. MobileNetV3 was developed using hardware-aware architecture search and network-design techniques, with a Small variant intended for lower-resource settings~\cite{mobilenet}. LSTM supplies a recurrent mechanism for learning sequence dependencies~\cite{lstm}. Combining these components gives the implemented spatial--temporal representation, rather than a claim that the component methods themselves are new.
+
+\section{Proposed System Methodology}
+\subsection{Video Dataset Preparation}
+The source collection contained 234 readable MP4 files: 117 Real and 117 Replay. Sequential decoding detected no unreadable video or decoded/container frame-count mismatch. SHA-256 analysis identified six redundant copies, comprising five Real and one Replay file. One deterministic representative per hash was retained in the manifests, leaving 112 Real and 116 Replay videos. All original files were preserved. Matching recording prefixes and their duplicate aliases were grouped before partitioning, as detailed in Section~\ref{sec:split}.
+
+\subsection{Multi-Frame Sequence Extraction}
+Let a nonempty decoded video be $V=\{F_1,F_2,\ldots,F_N\}$. For $T=16$, the implemented integer sampling rule is
+\begin{equation}
+i_t=1+\left\lfloor\frac{(t-1)(N-1)}{T-1}\right\rfloor,\quad t=1,\ldots,T,
+\end{equation}
+with $S(V)=\{F_{i_1},\ldots,F_{i_T}\}$. This is the one-based form of integer-cast \texttt{linspace(0,N-1,T)}. It preserves ordering and endpoints. Nonempty sequences shorter than $T$ repeat indices. Sampling is uniform in frame index, not in presentation timestamp. The native loader counts readable frames in one sequential decoding pass and extracts the sampled frames in a second pass.
+
+\subsection{Frame Preprocessing}
+OpenCV BGR frames are converted to RGB and the entire frame is resized to $224\times224$. Pixels are converted to float32, scaled to $[0,1]$, and normalized channelwise using ImageNet means $(0.485,0.456,0.406)$ and standard deviations $(0.229,0.224,0.225)$. Denote this operation by $P$. No iris segmentation, automatic cropping, pseudo-depth, or handcrafted quality-feature fusion is performed. Resizing the original rectangular images to a square changes aspect ratio. A batch has shape $[B,16,3,224,224]$.
+
+\subsection{MobileNetV3 Spatial Feature Extraction}
+A shared MobileNetV3-Small processes each preprocessed frame:
+\begin{equation}
+x_t=f_{\mathrm{CNN}}(P(F_{i_t})),\qquad x_t\in\mathbb{R}^{576}.
+\end{equation}
+The original ImageNet classifier is removed; convolutional features, adaptive global average pooling, and flattening remain. All frames are reshaped to a single $[16B,3,224,224]$ batch for one shared encoder call. The output is restored to $X=[x_1,\ldots,x_{16}]$, represented as a $[B,16,576]$ tensor. Experiment A freezes all encoder parameters and BatchNorm running statistics.
+
+\subsection{LSTM Temporal Feature Learning}
+A single unidirectional LSTM with 256 hidden units consumes the ordered features:
+\begin{equation}
+(h_t,c_t)=\operatorname{LSTM}(x_t,h_{t-1},c_{t-1}),
+\end{equation}
+where $h_0=c_0=0$. The final hidden state $h_T\in\mathbb{R}^{256}$ is the video representation. No attention layer, bidirectional recurrence, or additional temporal component is used. Internal LSTM dropout is zero; explicit dropout with probability 0.3 follows the final hidden state during training.
+
+\subsection{Classification}
+With dropout operator $D_{0.3}$, training logits are
+\begin{equation}
+z=W D_{0.3}(h_T)+b,\quad W\in\mathbb{R}^{2\times256},\quad b\in\mathbb{R}^{2}.
+\end{equation}
+Dropout is disabled at inference, giving $z=Wh_T+b$. The predicted label is $\hat y=\arg\max_{k\in\{0,1\}}z_k$, with Real mapped to 0 and Replay to 1; exact ties choose Real. CrossEntropyLoss operates directly on logits, so Softmax is not required inside the training model. Softmax is used only to report class probabilities. Figure~\ref{fig:architecture} summarizes this implemented flow.
+
+\begin{figure}[t]
+\centering
+\fbox{\begin{minipage}{0.92\columnwidth}\centering
+Input iris video\\$\downarrow$\\Uniform frame-index sampling\\$\downarrow$\\16 RGB frames; whole-frame $224\times224$ preprocessing\\$\downarrow$\\Shared MobileNetV3-Small + global average pooling\\$\downarrow$\\$16\times576$ feature sequence\\$\downarrow$\\One unidirectional LSTM (256 hidden units)\\$\downarrow$\\Final hidden state; dropout (training only)\\$\downarrow$\\Linear layer: 2 logits\\$\downarrow$\\Bona fide / Replay
+\end{minipage}}
+\caption{Implemented architecture. Text schematic based on the existing Phase 5 architecture flow; no additional experimental component is introduced.}
+\label{fig:architecture}
+\end{figure}
+
+% Private frame sequence figure omitted from public distribution.
+
+
+\section{Experimental Setup}
+\subsection{Dataset}
+The available controlled collection consists of $1920\times1080$ videos. Recorded duration estimates range from 1.97 to 17.13 s and average 3.84 s; reported average frame rates range from 29.54 to 30.13 frames/s. Duration is estimated from decoded frame count divided by reported frame rate. The 228 unique videos, rather than still images from the received baseline, were used for this study. The two-class labels describe the supplied collection; independent acquisition-device and subject identities are not established.
+
+\begin{table}[t]
+\caption{Dataset accounting and fixed partitions}
+\label{tab:data}\centering
+\begin{tabular}{lrrr}\toprule
+Set & Real & Replay & Total\\\midrule
+Readable source & 117 & 117 & 234\\
+Unique included & 112 & 116 & 228\\
+Training & 78 & 82 & 160\\
+Validation & 17 & 17 & 34\\
+Test & 17 & 17 & 34\\\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Dataset Splitting}\label{sec:split}
+The target ratio was 70/15/15 with seed 42. Matching D-number filename prefixes were kept together. Exact duplicate aliases were connected transitively before choosing one representative per hash, yielding 111 connected recording groups. A seeded search over 2,000 candidate group allocations sought class balance while preserving group integrity, producing Table~\ref{tab:data}. No video frames were split independently. Checks passed for canonical-path, filename, exact-content-hash, and configured recording-group overlap. These checks do not detect every re-encoding or verify subject identities. Subject-level independence remains \emph{unknown}; a D-prefix is not asserted to identify a person.
+
+\subsection{Training Configuration}
+ImageNet-pretrained MobileNetV3-Small weights initialized the spatial encoder. Both completed experiments used batch size 4, CrossEntropyLoss, AdamW, weight decay $10^{-4}$, and seed 42. No class weighting, oversampling, learning-rate scheduler, or hyperparameter sweep was used. The selected Experiment A froze the CNN and trained 854,530 LSTM/classifier parameters with learning rate $10^{-3}$. It allowed 15 epochs and used early stopping after five epochs without a strict validation-loss improvement. Eight epochs ran; epoch 3 achieved the lowest validation loss, 0.091106.
+
+Training augmentation applied a rotation uniformly drawn from $[-5^\circ,5^\circ]$ and brightness/contrast factors independently drawn from $[0.9,1.1]$. Each transformation was shared across the 16 frames of a video. Rotation used bilinear interpolation and ImageNet-mean fill. Validation and test preprocessing was deterministic. Split-specific resized uint8 pixel caches avoided repeated decoding during fitting; they contained neither random augmentation nor learned features. Test pixels were cached only after selection was locked.
+
+Experiment B initialized from A's best checkpoint and unfroze only backbone feature blocks 11 and 12, keeping BatchNorm running statistics fixed. Its backbone and temporal-head learning rates were $10^{-5}$ and $10^{-4}$, respectively. It ran 10 epochs, with best validation loss at epoch 6. Within each experiment, checkpoints were chosen by minimum validation loss; between candidates, selection prioritized lower validation ACER, higher F1, lower loss, then fewer parameters. A was selected before the single final test evaluation. B is a sequential fine-tuning comparison, not an independent initialization study or CNN-only ablation.
+
+\begin{table}[t]
+\caption{Completed validation-only candidate comparison}
+\label{tab:selection}\centering
+\begin{tabular}{lrrrr}\toprule
+Experiment & Epochs & Best & Acc. (\%) & ACER (\%)\\\midrule
+A: frozen & 8 & 3 & 97.06 & 2.94\\
+B: partial & 10 & 6 & 94.12 & 5.88\\\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Evaluation Metrics}
+Bona fide (Real) is the negative class and Replay is the positive attack class. TN denotes Real predicted Real, FP denotes Real predicted Replay, FN denotes Replay predicted Real, and TP denotes Replay predicted Replay. With $n=TP+TN+FP+FN$, the implemented measures are
+\begin{align}
+\mathrm{Accuracy}&=(TP+TN)/n,\\
+\mathrm{Precision}&=TP/(TP+FP),\\
+\mathrm{Recall}&=TP/(TP+FN),\\
+\mathrm{Specificity}&=TN/(TN+FP),\\
+\mathrm{F1}&=2TP/(2TP+FP+FN),\\
+\mathrm{APCER}&=FN/(TP+FN),\\
+\mathrm{BPCER}&=FP/(TN+FP),\\
+\mathrm{ACER}&=(\mathrm{APCER}+\mathrm{BPCER})/2.
+\end{align}
+Precision is defined as zero if no attack is predicted. APCER is the fraction of attacks accepted as bona fide; BPCER is the fraction of bona fide presentations rejected as attacks. PAD terminology associates APCER with a particular attack-instrument species/scenario~\cite{pad}. Here it is aggregated over the supplied Replay label; per-species or worst-case rates are unavailable. No threshold was tuned.
+
+A nominal two-sided 95\% Wilson interval~\cite{wilson} was reported for test accuracy. For observed proportion $\hat p$ and $q=1.9599639845$, it is
+\begin{equation}
+\frac{\hat p+q^2/(2n)\ \pm\ q\sqrt{\hat p(1-\hat p)/n+q^2/(4n^2)}}{1+q^2/n}.
+\end{equation}
+Its independent-binomial assumption may be violated by related recordings or repeated subjects. It is not a subject-level confidence guarantee. No binomial interval is assigned to composite F1 or ACER.
+
+\subsection{Hardware and Software Environment}
+Training and final evaluation used native Apple MPS with CPU fallback disabled. Phase 5 timings used an Apple M5 Pro with 24 GiB RAM, macOS 26.5 arm64, Python 3.11.16, PyTorch 2.14.1, torchvision 0.29.1, and OpenCV 4.14.0. CPU and OpenCV thread counts were four and one. Deterministic algorithms were requested with warnings during training, but exact bitwise reproducibility across MPS versions or hardware is not guaranteed.
+
+Model-only benchmarks used the locked checkpoint, float32, evaluation mode, inference mode, and an already resident $[1,16,3,224,224]$ input. Ten warm-ups preceded 50 measured calls per device, with MPS synchronization around each call. CPU and MPS runs were sequential and isolated from other model jobs. End-to-end timing used six fixed training videos, three per class selected by duration positions, with three repetitions each. Those timings used native two-pass decoding without the training pixel cache. They include decoding, sampling, preprocessing, tensor creation, transfer, forward inference, and prediction retrieval. Model loading, video acquisition, and guaranteed cold-disk behavior are excluded; the operating-system file cache was not flushed. Phase 6 reused these records without running additional experiments.
+
+\section{Results and Analysis}
+\subsection{Validation Performance}
+Table~\ref{tab:classification} summarizes the selected checkpoint. Validation accuracy was 97.06\%, F1 was 96.97\%, and ACER was 2.94\%. The single error was a replay video (identifier withheld), classified as Real with probability 0.6767. It passed the existing readability checks. Inspection of its sampled frames did not establish a causal explanation. The sample was neither removed nor used for subsequent tuning.
+
+The training histories in Fig.~\ref{fig:curves} show validation instability and rising validation loss after early minima. Stage A validation accuracy varied from 76.47\% to 97.06\%. Selecting its early best checkpoint avoided retaining late-epoch weights, but does not establish stability across random seeds. Training metrics used augmentation and dropout, while validation used deterministic inputs and evaluation mode.
+
+\begin{table}[t]
+\caption{Selected model classification results (percent)}
+\label{tab:classification}\centering
+\begin{tabular}{lrr}\toprule
+Metric & Validation ($n=34$) & Test ($n=34$)\\\midrule
+Accuracy & 97.06 & 100.00\\
+Precision & 100.00 & 100.00\\
+Recall & 94.12 & 100.00\\
+F1-score & 96.97 & 100.00\\
+Specificity & 100.00 & 100.00\\
+APCER & 5.88 & 0.00\\
+BPCER & 0.00 & 0.00\\
+ACER & 2.94 & 0.00\\\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]\centering
+\artifactfigure{../outputs/plots/loss_curves.png}{Training and validation loss histories}
+\caption{Existing Phase 4 training and validation losses for A and B. B starts from A's best checkpoint. Dashed markers indicate each stage's minimum-validation-loss checkpoint. Online training losses include augmentation and dropout; validation losses do not.}
+\label{fig:curves}\end{figure*}
+
+\subsection{Final Test Performance}
+The locked test set contains 17 Real and 17 Replay videos. The authoritative saved predictions give 100.00\% observed accuracy, precision, recall, F1, and specificity, with 0.00\% APCER, BPCER, and ACER. These predictions were verified in Phase 5 without a replacement test evaluation. The nominal 95\% Wilson interval for 34 correct predictions out of 34 is 89.85\%--100.00\%. Thus the observed perfect result remains compatible with materially lower population accuracy under the binomial model, and the independence caveat further limits its interpretation.
+
+The lowest-confidence correct test prediction was a replay video (identifier withheld), with Replay probability 0.6551. Mean predicted-class probabilities were 0.9820 for correct Real and 0.9183 for correct Replay videos. These are descriptive scores, not a calibration assessment.
+
+\subsection{Confusion Matrix Analysis}
+With true classes as rows and predicted classes as columns, ordered [Real, Replay], the validation and test matrices are
+\begin{equation}
+C_{\mathrm{val}}=\begin{bmatrix}17&0\\1&16\end{bmatrix},\qquad
+C_{\mathrm{test}}=\begin{bmatrix}17&0\\0&17\end{bmatrix}.
+\end{equation}
+Figures~\ref{fig:valcm} and~\ref{fig:testcm} show these counts. Test TN=17 and TP=17; FP=FN=0. Only 17 presentations per class support each class-conditional rate: one error would change APCER or BPCER by 5.88 percentage points. The nominal Wilson upper bound for either zero-observed-error class rate is 18.43\%. Zero observed errors therefore do not establish zero population risk.
+
+\begin{figure}[t]\centering
+\artifactfigure{../outputs/plots/validation_confusion_matrix_final.png}{Validation confusion matrix}
+\caption{Selected-checkpoint validation confusion matrix ($n=34$). One Replay video was accepted as Real.}
+\label{fig:valcm}\end{figure}
+\begin{figure}[t]\centering
+\artifactfigure{../outputs/plots/final_test_confusion_matrix.png}{Locked test confusion matrix}
+\caption{Locked test confusion matrix ($n=34$; 17 per class). Perfect observed classification is limited to this split.}
+\label{fig:testcm}\end{figure}
+
+\subsection{Computational Performance}
+Table~\ref{tab:runtime} separates mean forward latency from full file-processing latency. Throughput is the reciprocal of mean model-only latency and is expressed in videos/s, not capture FPS. The CPU model-only median was 452.21 ms (sample SD 2.73 ms), and the MPS median was 4.92 ms (sample SD 0.04 ms). End-to-end means were 839.09 ms on CPU and 401.86 ms on MPS. Decode/preprocessing accounted for means of 387.39 and 387.72 ms, respectively. Consequently, the MPS forward rate of 202.54 videos/s does not describe the complete ingestion pipeline; its end-to-end rate was approximately 2.49 videos/s. Figure~\ref{fig:latency} visualizes both scopes.
+
+\begin{table}[t]
+\caption{Locked-model runtime; means per video}
+\label{tab:runtime}\centering\small
+\begin{tabular}{lrrr}\toprule
+Device & Model (ms) & Videos/s & End-to-end (ms)\\\midrule
+CPU & 452.86 & 2.21 & 839.09\\
+Apple MPS & 4.94 & 202.54 & 401.86\\\bottomrule
+\end{tabular}
+\end{table}
+
+The network contains 1,781,538 parameters: 927,008 frozen spatial parameters and 854,530 trainable temporal/classifier parameters in A. The locked checkpoint occupies 7,257,355 bytes, or 7.26 decimal MB including metadata and buffers. Feature dimension, hidden dimension, sequence length, and input resolution are 576, 256, 16, and $224\times224$, respectively. These measurements support a compact implementation; they do not establish performance on a mobile device. End-to-end cost indicates that decoding and preprocessing deserve attention in a future deployment study. Such optimization was not performed here.
+
+\begin{figure*}[t]\centering
+\artifactfigure{../outputs/plots/latency_comparison.png}{Model-only and end-to-end latency}
+\caption{Existing Phase 5 mean latency with sample standard deviation: 50 forward runs and 18 end-to-end runs per device. Axes start at zero. Model loading and acquisition time are excluded.}
+\label{fig:latency}\end{figure*}
+
+\subsection{Comparison with Previous Approach}
+Table~\ref{tab:baseline} transcribes the reference paper's reported settings~\cite{reference}. The evaluation partitions/settings cannot be confirmed as identical; therefore these values should not be interpreted as a strict head-to-head performance comparison. The published settings use 40 and 60 test videos, whereas the present test contains 34. No controlled improvement percentage is claimed.
+
+\begin{table*}[t]
+\caption{Descriptive comparison under different evaluation settings}
+\label{tab:baseline}\centering\small
+\begin{tabular}{@{}p{0.17\textwidth}p{0.14\textwidth}p{0.22\textwidth}p{0.13\textwidth}p{0.10\textwidth}p{0.10\textwidth}@{}}\toprule
+Method (test size) & Frame strategy & Spatial backbone & Temporal model & Accuracy (\%) & ACER (\%)\\\midrule
+Reference~\cite{reference} ($n=40$) & Laplacian best frame & EfficientNetB7 + quality metrics & None explicit & 92.50 & 7.39\\
+Reference~\cite{reference} ($n=60$) & Laplacian best frame & EfficientNetB7 + quality metrics & None explicit & 91.67 & 7.80\\
+Proposed ($n=34$) & 16 uniform frames & MobileNetV3-Small & LSTM(256) & 100.00 & 0.00\\\bottomrule
+\end{tabular}
+\par\smallskip\parbox{0.98\textwidth}{\footnotesize Values for the reference are reported values, not reproduced measurements. Its 60-video APCER/BPCER entries (3.70\% and 12.00\%) average to 7.85\%, differing from its reported 7.80\% ACER. Figure/prose inconsistencies also prevent unambiguous reconciliation. Partitions differ; no controlled superiority inference is justified.}
+\end{table*}
+
+The supplied FusionMobileNet implementation is a separate baseline with two MobileNetV2 branches for grayscale and MiDaS pseudo-depth images. It is not the published EfficientNetB7 method. Its static iris-crop/depth input assumptions lack a validated mapping and aggregation protocol for the current RGB videos. It was therefore not forced into an evaluation or retrained to manufacture a comparable result.
+
+The results indicate that the proposed spatio-temporal representation is effective on the evaluated dataset. Ordered features allow the classifier to use information across sampled frames, but no CNN-only ablation was performed. The LSTM cannot be identified as the cause of a performance difference, and different datasets and protocols prevent interpreting the published comparison causally.
+
+\subsection{Limitations}
+Only 34 test videos support the final result. Subject independence is unknown despite recording-group and exact-hash isolation. The collection is controlled and available locally; no cross-dataset study or independently collected unseen replay-device evaluation was performed. Class-correlated capture dates may provide confounding cues, exact hashes miss some re-encoded duplicates, and whole-frame square resizing distorts aspect ratio. The evaluation cannot establish generalization to new subjects, displays, or capture conditions.
+
+Validation instability and late-epoch overfitting were observed, and only one seeded study was conducted. Early checkpoint selection reduces reliance on late weights without resolving these limitations. Published evaluation partitions differ and contain reporting inconsistencies. The observed 100\% test accuracy is not evidence of perfect real-world performance. Runtime is specific to the measured hardware and warmed process; acquisition time, cold start, uncontrolled background activity, and mobile power consumption are outside its scope. Confidence scores were not calibrated, and temporal benefit was not isolated by ablation.
+
+\section{Conclusion and Future Work}
+This study implemented uniform 16-frame iris-video processing with a shared MobileNetV3-Small encoder and a 256-unit LSTM. The selected frozen-backbone checkpoint achieved 97.06\% validation accuracy and 2.94\% ACER. On the locked 34-video test set it classified every video correctly, with a nominal 95\% accuracy interval of 89.85\%--100.00\%. Its 1,781,538 parameters and 7.26 MB serialized size, together with separate CPU/MPS timing, provide evidence of a compact implementation on the measured platform. End-to-end MPS latency of 401.86 ms also shows why forward-only timing is insufficient to characterize deployment.
+
+Future work should prioritize larger subject-independent collections, cross-dataset tests, independently acquired unseen replay displays, and broader capture conditions. Controlled CNN-only versus CNN--LSTM ablations and sequence-length comparisons are needed to assess temporal contribution. Quantization, ONNX/TFLite export, mobile deployment, and optional quality-feature fusion are prospective extensions, not completed experiments. The present evidence supports further investigation while retaining its dataset and protocol limitations.
+
+\begin{thebibliography}{00}
+\bibitem{survey} A. Czajka and K. W. Bowyer, ``Presentation attack detection for iris recognition: An assessment of the state of the art,'' arXiv:1804.00194v3, 2018, accepted manuscript for ACM Computing Surveys. [Online]. Available: \url{https://arxiv.org/abs/1804.00194}
+\bibitem{reference} V. C. Kulloli and M. S. Biradar, ``Iris liveness detection for video replay attack using quality metrics and EfficientNetB7,'' in \emph{2025 IEEE International Conference on Data and Software Engineering (ICoDSE)}, 2025, pp. 325--330, doi: 10.1109/ICoDSE68111.2025.11351567.
+\bibitem{mobilenet} A. Howard et al., ``Searching for MobileNetV3,'' in \emph{Proc. IEEE/CVF International Conference on Computer Vision}, 2019, pp. 1314--1324. [Online]. Available: \url{https://openaccess.thecvf.com/content_ICCV_2019/html/Howard_Searching_for_MobileNetV3_ICCV_2019_paper.html}
+\bibitem{lstm} S. Hochreiter and J. Schmidhuber, ``Long short-term memory,'' \emph{Neural Computation}, vol. 9, no. 8, pp. 1735--1780, 1997, doi: 10.1162/neco.1997.9.8.1735.
+\bibitem{deep} Y. Safaa El-Din, M. N. Moustafa, and H. Mahdi, ``Deep convolutional neural networks for face and iris presentation attack detection: Survey and case study,'' \emph{IET Biometrics}, vol. 9, no. 5, pp. 179--193, 2020, doi: 10.1049/iet-bmt.2020.0004.
+\bibitem{domain} Y. Li, J. Wang, Y. Chen, D. Xie, and S. Pu, ``Single domain dynamic generalization for iris presentation attack detection,'' arXiv:2305.12800, 2023, ICASSP camera-ready manuscript. [Online]. Available: \url{https://arxiv.org/abs/2305.12800}
+\bibitem{pad} NIST, ``DRAFT Strength of Function for Authenticators---Biometrics,'' terminology resource. Accessed: Oct. 17, 2026. [Online]. Available: \url{https://pages.nist.gov/SOFA/SOFA.html}
+\bibitem{wilson} NIST/SEMATECH, ``7.2.4.1. Confidence intervals,'' \emph{e-Handbook of Statistical Methods}. Accessed: Oct. 17, 2026. [Online]. Available: \url{https://www.itl.nist.gov/div898/handbook/prc/section2/prc241.htm}
+\end{thebibliography}
+\end{document}

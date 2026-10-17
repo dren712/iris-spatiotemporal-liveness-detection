@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "Please cite this repository when discussing the research; citation does not grant a reuse license."
+title: "Lightweight Spatio-Temporal Deep Learning Framework for Iris Liveness Detection Against Video Replay Attacks"
+type: software
+authors:
+  - family-names: Kulloli
+    given-names: Vaishali C.
+  - family-names: Biradar
+    given-names: Maheshwari S.
+  - family-names: Sadavarte
+    given-names: Shreyas
+  - family-names: Shinde
+    given-names: Vedant Atul
+  - family-names: Bhogade
+    given-names: Siddhi
+  - family-names: Shevkari
+    given-names: Sakshi
+repository-code: "https://github.com/escapist0411/iris-spatiotemporal-liveness-detection"
+keywords:
+  - iris presentation attack detection
+  - MobileNetV3
+  - LSTM
