@@ -7,6 +7,48 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 CHARTS={'final_test_confusion_matrix.png','validation_confusion_matrix_final.png',
         'latency_comparison.png','prediction_confidence.png','loss_curves.png','accuracy_curves.png'}
+EXPERIMENT_FILES = {
+    'experiments/phase2_validation/README.md',
+    'experiments/phase2_validation/code/audit.py',
+    'experiments/phase2_validation/code/benchmark.py',
+    'experiments/phase2_validation/code/common.py',
+    'experiments/phase2_validation/code/models.py',
+    'experiments/phase2_validation/code/report.py',
+    'experiments/phase2_validation/code/study.py',
+    'experiments/phase2_validation/configs/protocol.json',
+    'experiments/phase2_validation/figures/accuracy_f1_comparison.png',
+    'experiments/phase2_validation/figures/cnn_lstm_confusion_matrix.png',
+    'experiments/phase2_validation/figures/cnn_only_confusion_matrix.png',
+    'experiments/phase2_validation/figures/latency_comparison.png',
+    'experiments/phase2_validation/figures/pad_error_comparison.png',
+    'experiments/phase2_validation/figures/parameter_count_comparison.png',
+    'experiments/phase2_validation/figures/validation_learning_curves.png',
+    'experiments/phase2_validation/metrics/A_mean_seed123_history.json',
+    'experiments/phase2_validation/metrics/A_mean_seed2026_history.json',
+    'experiments/phase2_validation/metrics/A_mean_seed42_history.json',
+    'experiments/phase2_validation/metrics/B_lstm_seed123_history.json',
+    'experiments/phase2_validation/metrics/B_lstm_seed2026_history.json',
+    'experiments/phase2_validation/metrics/B_lstm_seed42_history.json',
+    'experiments/phase2_validation/metrics/aggregate_results.csv',
+    'experiments/phase2_validation/metrics/aggregate_results.json',
+    'experiments/phase2_validation/metrics/benchmarks.json',
+    'experiments/phase2_validation/metrics/decision.json',
+    'experiments/phase2_validation/metrics/environment.json',
+    'experiments/phase2_validation/metrics/external_literature.csv',
+    'experiments/phase2_validation/metrics/external_literature.json',
+    'experiments/phase2_validation/metrics/results.csv',
+    'experiments/phase2_validation/metrics/results.json',
+    'experiments/phase2_validation/metrics/split_audit.json',
+    'experiments/phase2_validation/reports/ablation_results.md',
+    'experiments/phase2_validation/reports/experiment_protocol.md',
+    'experiments/phase2_validation/reports/external_literature.md',
+    'experiments/phase2_validation/reports/final_phase2_report.md',
+    'experiments/phase2_validation/reports/initial_project_audit.md',
+    'experiments/phase2_validation/reports/local_comparison_table.md',
+    'experiments/phase2_validation/reports/model_complexity.md',
+    'experiments/phase2_validation/reports/split_audit.md',
+    'experiments/phase2_validation/tests/test_validation_study.py',
+}
 TABLES={'final_classification_results','computational_performance','model_complexity','baseline_comparison',
         'confidence_intervals','prediction_confidence_summary','published_reported_metrics'}
 DENIED={'.mp4','.avi','.mov','.mkv','.webm','.m4v','.rar','.zip','.7z','.tar','.gz',
@@ -40,7 +82,8 @@ def main():
         if any(part in {'.venv','venv','__pycache__','.pytest_cache','.git','node_modules'} for part in p.parts):errors.append((name,'generated/dependency directory'))
         if name.startswith('data/') and name!='data/README.md':errors.append((name,'private data directory'))
         image=suffix in {'.png','.jpg','.jpeg','.bmp','.tif','.tiff','.webp'}
-        if image and not(name.startswith('outputs/plots/') and p.name in CHARTS):errors.append((name,'unreviewed imagery'))
+        if image and not((name.startswith('outputs/plots/') and p.name in CHARTS) or name in EXPERIMENT_FILES):errors.append((name,'unreviewed imagery'))
+        if name.startswith('experiments/') and name not in EXPERIMENT_FILES and name != 'experiments/phase2_validation/PUBLICATION_AUDIT.md':errors.append((name,'unreviewed experiment artifact'))
         if name.startswith('outputs/'):
             approved=name in {'outputs/README.md','outputs/results_summary.json','outputs/experiment_results.csv'}
             approved|=p.parent==Path('outputs/plots') and p.name in CHARTS

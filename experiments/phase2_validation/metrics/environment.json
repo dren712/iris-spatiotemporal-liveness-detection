@@ -1,0 +1,9 @@
+{
+  "device": "mps",
+  "python": "3.11.16",
+  "torch": "2.14.1",
+  "torchvision": "0.29.1",
+  "platform": "macOS-26.5-arm64-arm-64bit",
+  "threads": 4,
+  "seed_policy": "paired augmentation and sample order; deterministic algorithms warn_only; MPS exact bitwise replay not guaranteed"
+}

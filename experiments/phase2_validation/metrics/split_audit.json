@@ -1,0 +1,85 @@
+{
+  "raw": 234,
+  "raw_classes": {
+    "real": 117,
+    "replay": 117
+  },
+  "unique": 228,
+  "unique_classes": {
+    "replay": 116,
+    "real": 112
+  },
+  "excluded_exact_copies": 6,
+  "unreadable": 0,
+  "exact_hash_old_split_isolation": "PASS",
+  "capture_date_counts": {
+    "real": 1,
+    "replay": 10
+  },
+  "old_date_groups_crossing_splits": {
+    "real": 1,
+    "replay": 6
+  },
+  "strict_near_duplicate_candidates": 0,
+  "candidates_cross_old_split": 0,
+  "nearest_phash_mean_hamming_quantiles": [
+    13.0,
+    18.0,
+    19.625,
+    21.625,
+    26.25
+  ],
+  "cross_split_outer_frame_mae_quantiles": [
+    0.06869223713874817,
+    0.1776934377849102,
+    0.2123803347349167,
+    0.2560003623366356,
+    0.5213577151298523
+  ],
+  "new_groups": 8,
+  "splits": {
+    "train": {
+      "n": 119,
+      "real": 57,
+      "replay": 62,
+      "groups": 3,
+      "replay_dates": 5
+    },
+    "val": {
+      "n": 44,
+      "real": 22,
+      "replay": 22,
+      "groups": 3,
+      "replay_dates": 3
+    },
+    "test": {
+      "n": 65,
+      "real": 33,
+      "replay": 32,
+      "groups": 2,
+      "replay_dates": 2
+    }
+  },
+  "historical_partition_overlap": {
+    "train": {
+      "train": 82,
+      "test": 17,
+      "val": 20
+    },
+    "val": {
+      "train": 32,
+      "test": 4,
+      "val": 8
+    },
+    "test": {
+      "train": 46,
+      "test": 13,
+      "val": 6
+    }
+  },
+  "subject_independence": "UNKNOWN",
+  "devices": "UNKNOWN",
+  "replay_date_disjoint": true,
+  "all_class_date_disjoint": false,
+  "snapshot_files": 481
+}

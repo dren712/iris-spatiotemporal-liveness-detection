@@ -2,9 +2,24 @@
 
 A PyTorch research implementation of video-level iris presentation attack detection using a shared MobileNetV3-Small encoder and an LSTM. The completed study used validation-only checkpoint selection and one locked held-out test evaluation. This repository contains the implementation, tests, aggregate evidence and manuscript source. **The biometric dataset, individual recording records and trained weights are private and are not distributed.**
 
+## Subsequent experimental validation
+
+The [new controlled study](experiments/phase2_validation/README.md) retains all three training seeds (42, 123, 2026), uses validation-loss checkpoint selection, and evaluates each locked checkpoint once. It preserves the historical experiment below. Replay-date/recording groups produce 119/44/65 train/validation/test videos; the unique dataset remains 228 videos.
+
+| Model | Parameters | Test accuracy % | F1 % | APCER % | BPCER % | ACER % |
+|---|---:|---:|---:|---:|---:|---:|
+| MobileNetV3-Small + Mean Pooling | 928,162 | 98.46 ± 0.00 | 98.41 ± 0.00 | 3.12 ± 0.00 | 0.00 ± 0.00 | 1.56 ± 0.00 |
+| MobileNetV3-Small + LSTM | 1,781,538 | 96.41 ± 3.55 | 96.12 ± 3.98 | 7.29 ± 7.22 | 0.00 ± 0.00 | 3.65 ± 3.61 |
+
+Values are mean ± sample SD across seeds on the same test videos. **CASE C: mean pooling had better aggregate results; no LSTM benefit was demonstrated.** This is descriptive, not a statistical significance claim. No architecture redesign or paper revision has been made.
+
+Only two connected groups support the 65-video test set. Subject-level independence could not be verified; all bona fide videos share one capture date. The split is retrospective and includes examples previously used in historical development. Nominal Wilson intervals and seed variability must not be mistaken for independent population validation. Stronger prospective/cross-domain evaluation remains necessary.
+
+[Full report](experiments/phase2_validation/reports/final_phase2_report.md) · [Split audit](experiments/phase2_validation/reports/split_audit.md) · [Protocol](experiments/phase2_validation/reports/experiment_protocol.md) · [Results CSV](experiments/phase2_validation/metrics/results.csv) · [Measured timing](experiments/phase2_validation/reports/model_complexity.md) · [Separate external literature](experiments/phase2_validation/reports/external_literature.md)
+
 ## Motivation and architecture
 
-A best-frame approach summarizes a video spatially. This project instead preserves multiple ordered observations for temporal classification, while keeping the encoder compact. The incremental benefit of the LSTM has **not** been isolated with a CNN-only ablation.
+A best-frame approach summarizes a video spatially. This project instead preserves multiple ordered observations for temporal classification, while keeping the encoder compact. A subsequent controlled, three-seed mean-pooling versus LSTM ablation found no aggregate LSTM benefit on the stronger retrospective split; see the experimental validation below. This comparison also changes head capacity, so it does not isolate temporal ordering alone.
 
 ```text
 Input video
@@ -113,7 +128,7 @@ python scripts/benchmark_phase5.py --device mps
 
 Only use the MPS command on a supported machine. Timing uses training videos and does not recompute test classification metrics. Local timing output includes private video paths and must stay ignored. New hardware/runs do not replace the recorded results below.
 
-## Recorded experimental results
+## Historical experimental results
 
 Real/bona fide is class0; Replay/attack is class1. Confusion matrices use true rows and predicted columns in that order. APCER=FN/(TP+FN), BPCER=FP/(TN+FP), ACER=(APCER+BPCER)/2.
 
@@ -149,7 +164,7 @@ Videos/s is not capture FPS. MPS end-to-end throughput is approximately 2.49 vid
 
 The previous Laplacian best-frame/EfficientNetB7/quality-metric method reported 92.50%/91.67% accuracy and 7.39%/7.80% ACER for 40/60-video tests. Its partitions differ from the present 34-video test, and reporting inconsistencies are documented in the [reference audit](docs/REFERENCE_AUDIT.md). This is **not a strict head-to-head comparison**; no controlled improvement percentage is claimed. Received FusionMobileNet+MiDaS code is a different image-based baseline, not this published method, and is not redistributed here.
 
-Limitations include the small test set, unknown subject independence, controlled available collection, potential capture-session/class confounding, exact-hash checks that miss re-encoded copies, whole-frame aspect-ratio distortion, validation instability/late-epoch overfitting, and a single seeded study. Cross-dataset, independently collected unseen replay-device, and CNN-only ablation evaluations were not performed. Confidence scores are not calibrated. Public reproduction is limited by withheld data, manifests and weights. Runtime and statistical conclusions must retain these qualifications.
+Limitations include the small test set, unknown subject independence, controlled available collection, potential capture-session/class confounding, exact-hash checks that miss re-encoded copies, whole-frame aspect-ratio distortion, validation instability/late-epoch overfitting, and a single seeded study. Cross-dataset and independently collected unseen replay-device evaluations remain unperformed. The subsequent CNN-only ablation is reported separately above. Confidence scores are not calibrated. Public reproduction is limited by withheld data, manifests and weights. Runtime and statistical conclusions must retain these qualifications.
 
 ## Paper, authors and citation
 

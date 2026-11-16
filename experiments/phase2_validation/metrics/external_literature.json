@@ -1,0 +1,57 @@
+[
+  {
+    "study": "Sharma, Sony, Ross",
+    "venue": "WACV Workshops 2024",
+    "dataset": "LivDet-Iris2017/2020",
+    "attack_setting": "Static iris PAD across supplied PAI/sensor subsets",
+    "method": "Weight-perturbed VGG19/ResNet101/D-NetPAD; score and parameter fusion",
+    "temporal_usage": "Image classifier; no 16-frame video aggregation",
+    "reported_metric": "D-NetPAD parameter-level ensemble TDR95.66% at FDR0.2%, LivDet2020,Table3",
+    "protocol_note": "TDR at specified FDR is not accuracy; other datasets differ",
+    "source": "https://openaccess.thecvf.com/content/WACV2024W/MAP-A/papers/Sharma_Investigating_Weight-Perturbed_Deep_Neural_Networks_With_Application_in_Iris_Presentation_WACVW_2024_paper.pdf"
+  },
+  {
+    "study": "Pal, Sony, Ross / ADV-GEN",
+    "venue": "WACV2025",
+    "dataset": "LivDet-Iris2017 NotreDame training; LivDet2020 testing",
+    "attack_setting": "Cross-dataset/sensor/PAI",
+    "method": "Parametric adversarial augmentation; AA-PAD",
+    "temporal_usage": "Static images",
+    "reported_metric": "APCER15.98%,BPCER6.46%,HTER11.22%,Table7",
+    "protocol_note": "Selected named transfer setting; not our dataset or split",
+    "source": "https://openaccess.thecvf.com/content/WACV2025/papers/Pal_A_Parametric_Approach_to_Adversarial_Augmentation_for_Cross-Domain_Iris_Presentation_WACV_2025_paper.pdf"
+  },
+  {
+    "study": "Tapia, Gonzalez-Soler, Busch",
+    "venue": "IEEE FG2025 (author institutional record); preprint2501.06312",
+    "dataset": "LivDet-Iris2020 plus additional contact-lens/print/post-mortem images",
+    "attack_setting": "NIR iris PAD and described supplementary imagery",
+    "method": "DINOv2/VisualOpenCLIP representations and heads",
+    "temporal_usage": "Static images",
+    "reported_metric": "DINOv2-ViTB14 fine-tuning EER6.775%,TableII",
+    "protocol_note": "EER is not accuracy; BPCER prose/table discrepancy not silently reconciled",
+    "source": "https://arxiv.org/pdf/2501.06312"
+  },
+  {
+    "study": "Kulloli-Biradar",
+    "venue": "IEEE ICoDSE2025",
+    "dataset": "Reported230source videos;40/60test settings",
+    "attack_setting": "Video replay",
+    "method": "Laplacian best frame;EfficientNetB7;iris quality metrics",
+    "temporal_usage": "One selected frame per video",
+    "reported_metric": "Accuracy92.50/91.67%;ACER7.39/7.80% reported,Table4",
+    "protocol_note": "Different partitions; ACER/reporting inconsistencies; no local reproduction claimed",
+    "source": "https://doi.org/10.1109/ICoDSE68111.2025.11351567"
+  },
+  {
+    "study": "Angelakis,Gomez-Barrero",
+    "venue": "BIOSIG2026 accepted per author preprint2609.20386",
+    "dataset": "LivDet-Iris2017 NotreDame",
+    "attack_setting": "Known/unknown PAI and environmental degradation",
+    "method": "Three scratch-trained compact models, approximately<=0.26M trainable parameters",
+    "temporal_usage": "Image-based;not our ordered-video protocol",
+    "reported_metric": "ZACH-ViT unknown-attack APCER47.69+-4.84%;D-EER38.87+-0.93%;5seeds",
+    "protocol_note": "Validation threshold transferred unchanged; unknown-PAI errors remain high",
+    "source": "https://arxiv.org/abs/2609.20386"
+  }
+]
