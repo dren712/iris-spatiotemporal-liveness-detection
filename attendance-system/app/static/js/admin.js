@@ -1,0 +1,378 @@
+let token = localStorage.getItem("fv_token") || "";
+
+function escapeHtml(val) {
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+const loginView = document.getElementById("loginView");
+const adminShell = document.getElementById("adminShell");
+const loginForm = document.getElementById("loginForm");
+const loginError = document.getElementById("loginError");
+
+async function api(url, opts = {}) {
+  const headers = opts.headers || {};
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  const res = await fetch(url, { ...opts, headers });
+  if (res.status === 401) {
+    logout();
+    throw new Error("Session expired");
+  }
+  return res;
+}
+
+function logout() {
+  token = "";
+  localStorage.removeItem("fv_token");
+  adminShell.classList.add("d-none");
+  loginView.classList.remove("d-none");
+}
+
+document.getElementById("logoutBtn").addEventListener("click", logout);
+
+loginForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  loginError.classList.add("d-none");
+  const username = document.getElementById("loginUser").value;
+  const password = document.getElementById("loginPass").value;
+  try {
+    const res = await fetch("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Login failed");
+    token = data.access_token;
+    localStorage.setItem("fv_token", token);
+    initShell(data.user);
+  } catch (err) {
+    loginError.textContent = err.message;
+    loginError.classList.remove("d-none");
+  }
+});
+
+async function initShell(user) {
+  loginView.classList.add("d-none");
+  adminShell.classList.remove("d-none");
+  document.getElementById("currentUserBadge").textContent = `${user.full_name} (${user.role})`;
+  await loadDashboard();
+}
+
+// Tab switching
+document.querySelectorAll("#sidebarNav .nav-link").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#sidebarNav .nav-link").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    const tab = btn.dataset.tab;
+    document.querySelectorAll(".tab-pane").forEach((p) => p.classList.add("d-none"));
+    document.getElementById(`tab-${tab}`).classList.remove("d-none");
+    document.getElementById("pageTitle").textContent = btn.textContent.trim();
+
+    if (tab === "dashboard") loadDashboard();
+    if (tab === "students") loadStudents();
+    if (tab === "classes") loadClasses();
+    if (tab === "attendance") loadAttendance();
+    if (tab === "fake") loadFakeAttempts();
+    if (tab === "reports") loadReports();
+    if (tab === "fingerprint") loadFingerprint();
+    if (tab === "users") loadUsers();
+    if (tab === "settings") loadSettings();
+  });
+});
+
+async function loadDashboard() {
+  const res = await api("/api/dashboard/stats");
+  const d = await res.json();
+  const k = d.kpis;
+  const cards = [
+    ["Total Students", k.total_students, "primary"],
+    ["Today Present", k.today_present, "success"],
+    ["Total Attendance", k.total_attendance, "info"],
+    ["Fake Attempts", k.total_fake_attempts, "danger"],
+  ];
+  document.getElementById("kpiCards").innerHTML = cards
+    .map(
+      ([label, val, color]) => `
+      <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-4 p-3">
+          <div class="small text-secondary">${label}</div>
+          <div class="h3 fw-bold text-${color} mb-0">${val}</div>
+        </div>
+      </div>`
+    )
+    .join("");
+
+  document.getElementById("systemInfoBanner").innerHTML = `
+    <div><strong>AI Model:</strong> ${d.system.liveness_model} (${d.system.checkpoint_loaded ? "Trained .pt Loaded" : "ImageNet + Temporal Calibration"})</div>
+    <div><strong>Database:</strong> ${d.system.db_backend}</div>
+  `;
+
+  document.getElementById("recentAttBody").innerHTML = d.recent_attendance
+    .map(
+      (r) => `<tr><td>${escapeHtml(r.roll_no)}</td><td>${escapeHtml(r.student_name)}</td><td>${escapeHtml(r.class_code)}</td><td>${escapeHtml(r.marked_date)} ${escapeHtml(r.marked_time)}</td><td><span class="badge bg-success-subtle text-success">${escapeHtml(r.method)}</span></td></tr>`
+    )
+    .join("");
+
+  document.getElementById("recentFakeBody").innerHTML = d.recent_fake_attempts
+    .map(
+      (f) => `<tr><td>${escapeHtml(f.claimed_roll_no)}</td><td><span class="badge bg-danger-subtle text-danger">${escapeHtml(f.reason)}</span></td><td>${Math.round(f.liveness_score * 100)}%</td><td>${escapeHtml(f.attempted_at)}</td></tr>`
+    )
+    .join("");
+}
+
+async function loadStudents() {
+  const res = await api("/api/students");
+  const rows = await res.json();
+  document.getElementById("studentsBody").innerHTML = rows
+    .map(
+      (s) => `
+      <tr>
+        <td class="fw-bold">${escapeHtml(s.roll_no)}</td>
+        <td>${escapeHtml(s.full_name)}</td>
+        <td><code>${escapeHtml(s.qr_token)}</code></td>
+        <td>${s.has_face_template ? '<span class="badge bg-success">Registered</span>' : '<span class="badge bg-warning">Missing</span>'}</td>
+        <td>${s.fingerprint_enrolled ? `<span class="badge bg-info text-dark">${escapeHtml(s.fingerprint_template_id)}</span>` : `<button class="btn btn-outline-secondary btn-sm" onclick="enrollFp(${Number(s.id)})">Enroll FP</button>`}</td>
+        <td class="d-flex gap-1">
+          <label class="btn btn-sm btn-outline-primary mb-0">
+            Photo <input type="file" accept="image/*" hidden onchange="uploadStudentPhoto(${Number(s.id)}, this.files[0])" />
+          </label>
+          <button class="btn btn-sm btn-outline-danger" onclick="deleteStudent(${Number(s.id)})"><i class="bi bi-trash"></i></button>
+        </td>
+      </tr>`
+    )
+    .join("");
+}
+
+document.getElementById("addStudentForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const res = await api("/api/students", { method: "POST", body: fd });
+  if (res.ok) {
+    e.target.reset();
+    loadStudents();
+  } else {
+    alert((await res.json()).detail || "Failed");
+  }
+});
+
+window.uploadStudentPhoto = async (id, file) => {
+  if (!file) return;
+  const fd = new FormData();
+  fd.append("photo", file);
+  const res = await api(`/api/students/${id}/photo`, { method: "POST", body: fd });
+  if (res.ok) loadStudents();
+};
+
+window.enrollFp = async (id) => {
+  const res = await api("/api/fingerprint/enroll", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ student_id: id }),
+  });
+  if (res.ok) loadStudents();
+};
+
+window.deleteStudent = async (id) => {
+  if (!confirm("Delete student?")) return;
+  await api(`/api/students/${id}`, { method: "DELETE" });
+  loadStudents();
+};
+
+async function loadClasses() {
+  const res = await api("/api/classes");
+  const rows = await res.json();
+  document.getElementById("classesBody").innerHTML = rows
+    .map(
+      (c) => `<tr><td class="fw-bold">${escapeHtml(c.code)}</td><td>${escapeHtml(c.name)}</td><td>${escapeHtml(c.department)}</td><td>${escapeHtml(c.teacher_name || "-")}</td><td><button class="btn btn-sm btn-outline-danger" onclick="deleteClass(${Number(c.id)})"><i class="bi bi-trash"></i></button></td></tr>`
+    )
+    .join("");
+}
+
+document.getElementById("addClassForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const body = Object.fromEntries(new FormData(e.target).entries());
+  const res = await api("/api/classes", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (res.ok) {
+    e.target.reset();
+    loadClasses();
+  }
+});
+
+window.deleteClass = async (id) => {
+  await api(`/api/classes/${id}`, { method: "DELETE" });
+  loadClasses();
+};
+
+async function loadAttendance() {
+  const roll = document.getElementById("filterRoll").value;
+  const dt = document.getElementById("filterDate").value;
+  const params = new URLSearchParams();
+  if (roll) params.set("roll_no", roll);
+  if (dt) params.set("marked_date", dt);
+  const res = await api(`/api/attendance?${params.toString()}`);
+  const rows = await res.json();
+  document.getElementById("attendanceBody").innerHTML = rows
+    .map(
+      (r) => `<tr><td>${escapeHtml(r.roll_no)}</td><td>${escapeHtml(r.student_name)}</td><td>${escapeHtml(r.class_code)}</td><td>${escapeHtml(r.marked_date)}</td><td>${escapeHtml(r.marked_time)}</td><td>${escapeHtml(r.method)}</td><td>${Math.round(r.face_match_score * 100)}%</td><td>${Math.round(r.liveness_score * 100)}%</td><td><span class="badge bg-success">${escapeHtml(r.status)}</span></td></tr>`
+    )
+    .join("");
+}
+
+document.getElementById("filterAttBtn").addEventListener("click", loadAttendance);
+document.getElementById("exportCsvBtn").addEventListener("click", async () => {
+  const res = await api("/api/attendance/export");
+  const blob = await res.blob();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "attendance_report.csv";
+  a.click();
+});
+
+async function loadFakeAttempts() {
+  const res = await api("/api/fake-attempts");
+  const rows = await res.json();
+  document.getElementById("fakeBody").innerHTML = rows
+    .map(
+      (f) => `<tr>
+        <td>${escapeHtml(f.attempted_at)}</td>
+        <td>${escapeHtml(f.claimed_roll_no)}</td>
+        <td>${escapeHtml(f.student_name)}</td>
+        <td><span class="badge bg-danger">${escapeHtml(f.reason)}</span></td>
+        <td>${Math.round(f.face_match_score * 100)}%</td>
+        <td>${Math.round(f.liveness_score * 100)}%</td>
+        <td>${f.evidence_url ? `<button class="btn btn-sm btn-outline-secondary" onclick="showEvidence('${escapeHtml(f.evidence_url)}')">View</button>` : "-"}</td>
+        <td><button class="btn btn-sm btn-outline-danger" onclick="deleteFake(${Number(f.id)})"><i class="bi bi-trash"></i></button></td>
+      </tr>`
+    )
+    .join("");
+}
+
+window.showEvidence = (url) => {
+  document.getElementById("modalEvidenceImg").src = url;
+  new bootstrap.Modal(document.getElementById("evidenceModal")).show();
+};
+
+window.deleteFake = async (id) => {
+  await api(`/api/fake-attempts/${id}`, { method: "DELETE" });
+  loadFakeAttempts();
+};
+
+async function loadReports() {
+  const res = await api("/api/reports/summary");
+  const d = await res.json();
+  document.getElementById("reportByClass").innerHTML = d.by_class
+    .map((c) => `<li class="list-group-item d-flex justify-content-between"><span>${escapeHtml(c.code)}</span><strong>${Number(c.count)}</strong></li>`)
+    .join("");
+  document.getElementById("reportByStudent").innerHTML = d.by_student
+    .map((s) => `<li class="list-group-item d-flex justify-content-between"><span>${escapeHtml(s.roll_no)} ${escapeHtml(s.full_name)}</span><strong>${Number(s.count)}</strong></li>`)
+    .join("");
+  document.getElementById("reportSpoofs").innerHTML = d.spoof_breakdown
+    .map((x) => `<li class="list-group-item d-flex justify-content-between"><span>${escapeHtml(x.reason)}</span><strong class="text-danger">${Number(x.count)}</strong></li>`)
+    .join("");
+  document.getElementById("reportDaily").innerHTML = (d.daily || [])
+    .map((x) => `<li class="list-group-item d-flex justify-content-between"><span>${escapeHtml(x.date)}</span><strong>${Number(x.count)}</strong></li>`)
+    .join("");
+  document.getElementById("reportMonthly").innerHTML = (d.monthly || [])
+    .map((x) => `<li class="list-group-item d-flex justify-content-between"><span>${escapeHtml(x.month)}</span><strong>${Number(x.count)}</strong></li>`)
+    .join("");
+}
+
+async function loadFingerprint() {
+  const [stRes, clsRes] = await Promise.all([api("/api/fingerprint/status"), api("/api/classes")]);
+  const st = await stRes.json();
+  const classes = await clsRes.json();
+  document.getElementById("fpDeviceName").textContent = st.device_name;
+  document.getElementById("fpDeviceConn").textContent = st.connection;
+  document.getElementById("fpClassSelect").innerHTML = classes
+    .map((c) => `<option value="${c.id}">${c.code} — ${c.name}</option>`)
+    .join("");
+  document.getElementById("fpLogsBody").innerHTML = st.logs
+    .map(
+      (l) => `<tr><td>${l.synced_at}</td><td>${l.roll_no}</td><td>${l.student_name}</td><td><code>${l.template_id}</code></td><td>${l.action_type}</td><td><span class="badge bg-success">${l.status}</span></td></tr>`
+    )
+    .join("");
+}
+
+document.getElementById("fpSyncForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const roll_no = document.getElementById("fpRollInput").value;
+  const class_id = Number(document.getElementById("fpClassSelect").value);
+  const res = await api("/api/fingerprint/sync", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ roll_no, class_id }),
+  });
+  if (res.ok) {
+    loadFingerprint();
+  } else {
+    alert((await res.json()).detail || "Sync failed");
+  }
+});
+
+async function loadUsers() {
+  const res = await api("/api/users");
+  const rows = await res.json();
+  document.getElementById("usersBody").innerHTML = rows
+    .map((u) => `<tr><td>${u.id}</td><td>${u.username}</td><td>${u.full_name}</td><td><span class="badge bg-secondary">${u.role}</span></td><td>${u.is_active ? "Active" : "Inactive"}</td></tr>`)
+    .join("");
+}
+
+document.getElementById("addUserForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const body = Object.fromEntries(new FormData(e.target).entries());
+  const res = await api("/api/users", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (res.ok) {
+    e.target.reset();
+    loadUsers();
+  } else {
+    alert((await res.json()).detail || "Failed");
+  }
+});
+
+async function loadSettings() {
+  const res = await api("/api/settings");
+  const s = await res.json();
+  document.getElementById("setFaceThresh").value = s.face_match_threshold || "0.62";
+  document.getElementById("setLiveThresh").value = s.liveness_threshold || "0.50";
+  document.getElementById("setFpIp").value = s.fingerprint_device_ip || "";
+  document.getElementById("setCkptPath").value = s.checkpoint_path || "";
+}
+
+document.getElementById("settingsForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const res = await api("/api/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      face_match_threshold: document.getElementById("setFaceThresh").value,
+      liveness_threshold: document.getElementById("setLiveThresh").value,
+      fingerprint_device_ip: document.getElementById("setFpIp").value,
+    }),
+  });
+  if (res.ok) {
+    const msg = document.getElementById("settingsSavedMsg");
+    msg.classList.remove("d-none");
+    setTimeout(() => msg.classList.add("d-none"), 2000);
+  }
+});
+
+// Auto-resume session if token exists
+if (token) {
+  api("/api/auth/me")
+    .then((r) => (r.ok ? r.json() : Promise.reject()))
+    .then((u) => initShell(u))
+    .catch(() => logout());
+}

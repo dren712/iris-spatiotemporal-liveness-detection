@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+data/*.db
+data/*.db-journal
+app/static/uploads/students/*
+app/static/uploads/fake_attempts/*
+!app/static/uploads/students/.gitkeep
+!app/static/uploads/fake_attempts/.gitkeep
+models/*.pt
+.DS_Store
+.env
+android-app/node_modules/
+android-app/android/.gradle/
+android-app/android/**/build/
+android-app/android/local.properties

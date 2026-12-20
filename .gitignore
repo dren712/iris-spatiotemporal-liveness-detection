@@ -142,3 +142,6 @@ tmp/
 !/experiments/phase2_validation/figures/pad_error_comparison.png
 !/experiments/phase2_validation/figures/parameter_count_comparison.png
 !/experiments/phase2_validation/figures/validation_learning_curves.png
+
+# Allow Android launcher/splash icons for the attendance-system Capacitor app
+!/attendance-system/android-app/android/app/src/main/res/**/*.png

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Face & Iris Attendance</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      font-family: system-ui, -apple-system, Roboto, sans-serif;
+      background: #eef1f5;
+      color: #0f172a;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+    }
+    .card {
+      width: 100%;
+      max-width: 390px;
+      background: #ffffff;
+      border: 1px solid #dde3ea;
+      border-radius: 18px;
+      padding: 24px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+    }
+    .kicker {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #1d4ed8;
+    }
+    h1 {
+      font-size: 22px;
+      margin: 6px 0 4px;
+      letter-spacing: -0.02em;
+    }
+    p {
+      margin: 0 0 18px;
+      font-size: 13px;
+      color: #475569;
+      line-height: 1.45;
+    }
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 6px;
+      color: #334155;
+    }
+    input {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid #cbd5e1;
+      font-size: 14px;
+      margin-bottom: 14px;
+      color: #0f172a;
+    }
+    button {
+      width: 100%;
+      padding: 13px;
+      border: 0;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-primary { background: #111827; color: #ffffff; margin-bottom: 8px; }
+    .btn-secondary { background: #f1f5f9; color: #0f172a; border: 1px solid #cbd5e1; }
+    .status {
+      margin-top: 12px;
+      font-size: 12px;
+      color: #dc2626;
+      min-height: 16px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="kicker">PC Polytechnic · Group 36</div>
+    <h1>Face &amp; Iris Attendance</h1>
+    <p>Connect to your running attendance server (same Wi-Fi IP or deployed HTTPS URL).</p>
+
+    <label for="serverUrl">Server URL</label>
+    <input id="serverUrl" type="url" placeholder="http://172.20.10.2:8000" />
+
+    <button class="btn-primary" id="openMobileBtn">Open Mobile Scanner</button>
+    <button class="btn-secondary" id="openAdminBtn">Open Admin Panel</button>
+    <div class="status" id="statusMsg"></div>
+  </main>
+
+  <script>
+    const DEFAULT_URL = "http://172.20.10.2:8000";
+    const input = document.getElementById("serverUrl");
+    const statusMsg = document.getElementById("statusMsg");
+    input.value = localStorage.getItem("fv_server_url") || DEFAULT_URL;
+
+    function normalizeBase(val) {
+      const cleaned = (val || "").trim().replace(/\/+$/, "");
+      if (!cleaned.startsWith("http://") && !cleaned.startsWith("https://")) {
+        throw new Error("URL must start with http:// or https://");
+      }
+      return cleaned;
+    }
+
+    function launch(path) {
+      try {
+        const base = normalizeBase(input.value);
+        localStorage.setItem("fv_server_url", base);
+        statusMsg.style.color = "#059669";
+        statusMsg.textContent = "Connecting to " + base + path + " ...";
+        window.location.href = base + path;
+      } catch (e) {
+        statusMsg.style.color = "#dc2626";
+        statusMsg.textContent = e.message;
+      }
+    }
+
+    document.getElementById("openMobileBtn").addEventListener("click", () => launch("/mobile"));
+    document.getElementById("openAdminBtn").addEventListener("click", () => launch("/admin"));
+  </script>
+</body>
+</html>

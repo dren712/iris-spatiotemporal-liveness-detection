@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Face Iris Attendance</string>
+    <string name="title_activity_main">Face Iris Attendance</string>
+    <string name="package_name">edu.pcpolytechnic.facevote</string>
+    <string name="custom_url_scheme">edu.pcpolytechnic.facevote</string>
+</resources>

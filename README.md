@@ -1,5 +1,7 @@
 # Lightweight Spatio-Temporal Deep Learning Framework for Iris Liveness Detection Against Video Replay Attacks
 
+> **Classroom Attendance Application (`attendance-system/`):** For the full **AI Based Face Vote Detection System** (Web2 Mobile Scanner, FastAPI Backend, Admin Web Panel, MySQL/SQLite Schema, Android APK, Handover Guide & PPT), see [`attendance-system/`](attendance-system/) · [`HANDOVER.md`](attendance-system/HANDOVER.md) · [`TECHNICAL_GUIDE.md`](attendance-system/TECHNICAL_GUIDE.md) · [`AI_Face_Vote_Attendance_Presentation.pptx`](attendance-system/AI_Face_Vote_Attendance_Presentation.pptx) · [`FaceIrisAttendance.apk`](attendance-system/FaceIrisAttendance.apk).
+
 A PyTorch research implementation of video-level iris presentation attack detection using a shared MobileNetV3-Small encoder and an LSTM. The completed study used validation-only checkpoint selection and one locked held-out test evaluation. This repository contains the implementation, tests, aggregate evidence and manuscript source. **The biometric dataset, individual recording records and trained weights are private and are not distributed.**
 
 ## Subsequent experimental validation
