@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: face-iris-attendance-api
+    runtime: docker
+    plan: free
+    rootDir: attendance-system
+    dockerfilePath: ./Dockerfile.onnx
+    healthCheckPath: /health
+    envVars:
+      - key: APP_SECRET_KEY
+        generateValue: true
+      - key: FACE_MATCH_THRESHOLD
+        value: "0.62"
+      - key: LIVENESS_THRESHOLD
+        value: "0.50"
+      # Optional: paste your free TiDB Cloud / Aiven MySQL URL below for persistent storage:
+      # mysql+pymysql://USER:PASS@HOST:PORT/face_vote_attendance
+      - key: DATABASE_URL
+        sync: false
