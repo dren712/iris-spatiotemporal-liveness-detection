@@ -7,8 +7,8 @@ from pathlib import Path
 from typing import Optional
 import uuid
 
-import cv2
 import numpy as np
+from PIL import Image
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
@@ -187,12 +187,13 @@ def create_student(
     embedding_json = None
     if photo is not None:
         raw = photo.file.read()
-        arr = np.frombuffer(raw, dtype=np.uint8)
-        img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
-        if img is None:
+        try:
+            with Image.open(io.BytesIO(raw)) as im:
+                img = np.asarray(im.convert("RGB"), dtype=np.uint8)
+        except Exception:
             raise HTTPException(status_code=400, detail="Invalid student photo image")
         fname = f"student_{roll}_{uuid.uuid4().hex[:6]}.jpg"
-        cv2.imwrite(str(STUDENT_UPLOAD_DIR / fname), img)
+        Image.fromarray(img).save(str(STUDENT_UPLOAD_DIR / fname), format="JPEG", quality=90)
         photo_url = f"/static/uploads/students/{fname}"
         _, emb = get_ai_pipeline().extract_face_embedding(img)
         embedding_json = json.dumps(emb)
@@ -234,13 +235,14 @@ def update_student_photo(
         raise HTTPException(status_code=404, detail="Student not found")
 
     raw = photo.file.read()
-    arr = np.frombuffer(raw, dtype=np.uint8)
-    img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
-    if img is None:
+    try:
+        with Image.open(io.BytesIO(raw)) as im:
+            img = np.asarray(im.convert("RGB"), dtype=np.uint8)
+    except Exception:
         raise HTTPException(status_code=400, detail="Invalid image file")
 
     fname = f"student_{student.roll_no}_{uuid.uuid4().hex[:6]}.jpg"
-    cv2.imwrite(str(STUDENT_UPLOAD_DIR / fname), img)
+    Image.fromarray(img).save(str(STUDENT_UPLOAD_DIR / fname), format="JPEG", quality=90)
     student.photo_path = f"/static/uploads/students/{fname}"
 
     face_detected, emb = get_ai_pipeline().extract_face_embedding(img)

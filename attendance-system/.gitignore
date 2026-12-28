@@ -9,6 +9,7 @@ app/static/uploads/fake_attempts/*
 !app/static/uploads/students/.gitkeep
 !app/static/uploads/fake_attempts/.gitkeep
 models/*.pt
+!models/*.onnx
 .DS_Store
 .env
 android-app/node_modules/

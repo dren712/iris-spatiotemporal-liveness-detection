@@ -1,0 +1,100 @@
+body {
+  margin: 0;
+  background: #f4f5f7;
+  color: #0f172a;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.login-wrapper {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: #eef1f5;
+}
+
+.login-card {
+  max-width: 400px;
+  width: 100%;
+  border: 1px solid #dde3ea !important;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.06) !important;
+}
+
+.admin-layout {
+  display: flex;
+  min-height: 100dvh;
+}
+
+.sidebar {
+  width: 248px;
+  background: #111827;
+  color: #e5e7eb;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  border-right: 1px solid #1f2937;
+}
+
+.sidebar-brand {
+  padding: 20px 18px;
+  border-bottom: 1px solid #1f2937;
+}
+
+.sidebar .nav-link {
+  color: #cbd5e1;
+  border-radius: 8px;
+  padding: 9px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.88rem;
+  text-align: left;
+  border: 0;
+  background: transparent;
+}
+
+.sidebar .nav-link:hover,
+.sidebar .nav-link:focus-visible {
+  background: rgba(255, 255, 255, 0.07);
+  color: #ffffff;
+  outline: none;
+}
+
+.sidebar .nav-link.active {
+  background: #1d4ed8;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.main-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.topbar {
+  background: #ffffff;
+  padding: 14px 24px;
+  border-bottom: 1px solid #dde3ea;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.card {
+  border: 1px solid #dde3ea !important;
+  box-shadow: none !important;
+}
+
+.table td,
+.table th {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 768px) {
+  .admin-layout {
+    flex-direction: column;
+  }
+  .sidebar {
+    width: 100%;
+  }
+}

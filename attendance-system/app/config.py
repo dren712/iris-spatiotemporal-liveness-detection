@@ -3,11 +3,16 @@ import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = BASE_DIR / "data"
-UPLOAD_DIR = BASE_DIR / "app" / "static" / "uploads"
+MODELS_DIR = BASE_DIR / "models"
+if os.getenv("VERCEL"):
+    RUNTIME_DIR = Path("/tmp/face-vote-attendance")
+    DATA_DIR = RUNTIME_DIR / "data"
+    UPLOAD_DIR = RUNTIME_DIR / "uploads"
+else:
+    DATA_DIR = BASE_DIR / "data"
+    UPLOAD_DIR = BASE_DIR / "app" / "static" / "uploads"
 STUDENT_UPLOAD_DIR = UPLOAD_DIR / "students"
 FAKE_UPLOAD_DIR = UPLOAD_DIR / "fake_attempts"
-MODELS_DIR = BASE_DIR / "models"
 
 for d in (DATA_DIR, STUDENT_UPLOAD_DIR, FAKE_UPLOAD_DIR, MODELS_DIR):
     d.mkdir(parents=True, exist_ok=True)

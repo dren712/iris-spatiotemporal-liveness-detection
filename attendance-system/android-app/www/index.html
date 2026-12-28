@@ -86,7 +86,7 @@
     <p>Connect to your running attendance server (same Wi-Fi IP or deployed HTTPS URL).</p>
 
     <label for="serverUrl">Server URL</label>
-    <input id="serverUrl" type="url" placeholder="http://172.20.10.2:8000" />
+    <input id="serverUrl" type="url" placeholder="https://face-iris-attendance.vercel.app" />
 
     <button class="btn-primary" id="openMobileBtn">Open Mobile Scanner</button>
     <button class="btn-secondary" id="openAdminBtn">Open Admin Panel</button>
@@ -94,7 +94,7 @@
   </main>
 
   <script>
-    const DEFAULT_URL = "http://172.20.10.2:8000";
+    const DEFAULT_URL = "https://face-iris-attendance.vercel.app";
     const input = document.getElementById("serverUrl");
     const statusMsg = document.getElementById("statusMsg");
     input.value = localStorage.getItem("fv_server_url") || DEFAULT_URL;

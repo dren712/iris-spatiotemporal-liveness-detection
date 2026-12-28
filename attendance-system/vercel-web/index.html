@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Face & Iris Attendance — Mobile Scanner</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link href="/static/css/mobile.css?v=3" rel="stylesheet" />
+</head>
+<body>
+  <main class="mobile-shell">
+    <!-- Top App Bar -->
+    <header class="app-header">
+      <div>
+        <div class="app-kicker">PC Polytechnic • Group 36</div>
+        <h1 class="app-title">Face &amp; Iris Attendance</h1>
+      </div>
+      <a href="/admin" class="btn btn-sm btn-outline-light rounded-pill px-3">
+        <i class="bi bi-shield-lock me-1"></i>Admin
+      </a>
+    </header>
+
+    <!-- Mode Switcher -->
+    <div class="mode-switch" role="tablist" aria-label="Scanner mode">
+      <button type="button" id="modeVerifyBtn" class="mode-btn active" role="tab" aria-selected="true">
+        <i class="bi bi-person-check me-1"></i>Verify Attendance
+      </button>
+      <button type="button" id="modeEnrollBtn" class="mode-btn" role="tab" aria-selected="false">
+        <i class="bi bi-person-plus me-1"></i>Enroll Student
+      </button>
+    </div>
+
+    <!-- Step Indicator -->
+    <div class="step-pills" id="verifyStepPills" aria-label="Verification steps">
+      <span id="pill-1" class="step-pill active">1. ID / QR</span>
+      <span id="pill-2" class="step-pill">2. 16-Frame Scan</span>
+      <span id="pill-3" class="step-pill">3. Result</span>
+    </div>
+
+    <!-- STEP 1: Student Identification -->
+    <section id="step-1" class="card-panel">
+      <div class="mb-3">
+        <label for="classSelect" class="form-label fw-semibold">Class / Subject</label>
+        <select id="classSelect" class="form-select form-select-lg"></select>
+      </div>
+
+      <div class="mb-3">
+        <label for="rollInput" class="form-label fw-semibold">Enter Roll No. / Student ID</label>
+        <div class="input-group input-group-lg">
+          <input
+            type="text"
+            id="rollInput"
+            class="form-control"
+            placeholder="e.g. 138 or PCP-CO-138"
+            autocomplete="off"
+          />
+          <button id="lookupBtn" class="btn btn-primary" type="button">
+            <i class="bi bi-arrow-right"></i>
+          </button>
+        </div>
+        <div class="quick-chips mt-2">
+          <span class="text-secondary small me-1">Quick IDs:</span>
+          <button type="button" class="chip-btn" data-roll="138">138</button>
+          <button type="button" class="chip-btn" data-roll="142">142</button>
+          <button type="button" class="chip-btn" data-roll="143">143</button>
+          <button type="button" class="chip-btn" data-roll="144">144</button>
+        </div>
+      </div>
+
+      <div class="divider-or"><span>OR</span></div>
+
+      <button id="qrScanBtn" type="button" class="btn btn-outline-primary w-100 py-2 mb-2">
+        <i class="bi bi-qr-code-scan me-2"></i>Scan QR / ID Card
+      </button>
+
+      <div id="qrScannerBox" class="qr-box d-none mt-2">
+        <video id="qrVideo" autoplay playsinline muted class="w-100 rounded"></video>
+        <div class="small text-center text-secondary mt-1" id="qrStatus">Point camera at student ID QR code...</div>
+        <button id="stopQrBtn" type="button" class="btn btn-sm btn-secondary w-100 mt-2">Cancel QR Scan</button>
+      </div>
+
+      <div id="lookupError" class="alert alert-danger py-2 mt-3 d-none" role="alert"></div>
+
+      <!-- Student Profile Preview -->
+      <div id="studentCard" class="student-preview d-none mt-3">
+        <div class="d-flex align-items-center gap-3">
+          <div class="avatar-circle" id="studentInitials">PS</div>
+          <div class="flex-grow-1">
+            <div class="fw-bold" id="studentName">-</div>
+            <div class="small text-secondary" id="studentMeta">-</div>
+            <span id="templateBadge" class="badge mt-1"></span>
+          </div>
+        </div>
+        <button id="startCaptureBtn" type="button" class="btn btn-success w-100 btn-lg mt-3">
+          <i class="bi bi-camera-video me-2"></i>Proceed to Face &amp; Iris Scan
+        </button>
+      </div>
+    </section>
+
+    <!-- STEP 2: 16-Frame Camera Capture -->
+    <section id="step-2" class="card-panel d-none">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <div>
+          <span class="badge bg-primary-subtle text-primary" id="activeStudentBadge">Roll: 138</span>
+        </div>
+        <button id="backToStep1Btn" type="button" class="btn btn-sm btn-link text-decoration-none">
+          <i class="bi bi-chevron-left"></i>Change ID
+        </button>
+      </div>
+
+      <div class="camera-stage">
+        <video id="liveVideo" autoplay playsinline muted></video>
+        <div class="face-oval"></div>
+        <div class="scan-overlay" id="scanOverlay">Align face inside oval</div>
+      </div>
+
+      <div class="progress mt-3 d-none" id="captureProgressWrap" style="height: 10px;">
+        <div id="captureProgressBar" class="progress-bar progress-bar-striped progress-bar-animated bg-success" style="width: 0%"></div>
+      </div>
+      <div id="captureStatusText" class="small text-center text-secondary mt-2">
+        Captures 16 ordered frames (224&times;224) for MobileNetV3-Small + LSTM liveness
+      </div>
+
+      <button id="captureBtn" type="button" class="btn btn-primary btn-lg w-100 mt-3">
+        <i class="bi bi-record-circle me-2"></i>Capture 16 Frames &amp; Verify
+      </button>
+
+      <div class="mt-3 pt-2 border-top">
+        <label for="videoUploadInput" class="form-label small text-secondary mb-1">
+          No webcam? Upload a short video or image to test pipeline:
+        </label>
+        <div class="input-group input-group-sm">
+          <input type="file" id="videoUploadInput" class="form-control" accept="video/*,image/*" />
+          <button id="uploadVerifyBtn" class="btn btn-outline-secondary" type="button">Verify Upload</button>
+        </div>
+      </div>
+
+      <div id="verifyError" class="alert alert-danger py-2 mt-3 d-none" role="alert"></div>
+    </section>
+
+    <!-- STEP 3: Result Screen -->
+    <section id="step-3" class="card-panel d-none">
+      <div id="resultBanner" class="result-banner text-center p-3 rounded-4 mb-3">
+        <i id="resultIcon" class="bi fs-1"></i>
+        <h2 id="resultTitle" class="h4 fw-bold mt-2 mb-1"></h2>
+        <p id="resultSubtitle" class="small mb-0"></p>
+      </div>
+
+      <div class="metrics-grid mb-3">
+        <div class="metric-box">
+          <div class="metric-label">Face Identity Match</div>
+          <div class="metric-val" id="resFaceScore">-</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">Iris Liveness (LSTM)</div>
+          <div class="metric-val" id="resLiveScore">-</div>
+        </div>
+      </div>
+
+      <div id="evidenceWrap" class="d-none mb-3 text-center">
+        <div class="small text-danger fw-semibold mb-1">Captured Spoof / Mismatch Evidence</div>
+        <img id="evidenceImg" src="" alt="Fake attempt evidence" class="img-fluid rounded-3 border border-danger-subtle" style="max-height: 160px;" />
+      </div>
+
+      <ul class="list-group list-group-flush small mb-3" id="resultDetailsList"></ul>
+
+      <button id="nextStudentBtn" type="button" class="btn btn-primary btn-lg w-100">
+        <i class="bi bi-arrow-repeat me-2"></i>Verify Next Student
+      </button>
+    </section>
+
+    <!-- ENROLL STUDENT VIEW (Capture Live Student Data + Face Template) -->
+    <section id="enroll-panel" class="card-panel d-none">
+      <h2 class="h6 fw-bold mb-1">Capture Student Data</h2>
+      <p class="small text-secondary mb-3">
+        Register a student profile with a live face photo to generate their 576-d MobileNetV3-Small template.
+      </p>
+
+      <form id="enrollForm">
+        <div class="row g-2 mb-2">
+          <div class="col-4">
+            <label for="enrollRoll" class="form-label small fw-semibold mb-1">Roll No.</label>
+            <input id="enrollRoll" type="text" class="form-control" placeholder="e.g. 145" required />
+          </div>
+          <div class="col-8">
+            <label for="enrollName" class="form-label small fw-semibold mb-1">Full Name</label>
+            <input id="enrollName" type="text" class="form-control" placeholder="Student full name" required />
+          </div>
+        </div>
+
+        <div class="mb-2">
+          <label for="enrollEmail" class="form-label small fw-semibold mb-1">Email <span class="text-secondary fw-normal">(optional)</span></label>
+          <input id="enrollEmail" type="email" class="form-control" placeholder="student@pcpolytechnic.edu" />
+        </div>
+
+        <div class="row g-2 mb-2">
+          <div class="col-7">
+            <label for="enrollDept" class="form-label small fw-semibold mb-1">Department</label>
+            <input id="enrollDept" type="text" class="form-control form-control-sm" value="Computer Engineering" />
+          </div>
+          <div class="col-5">
+            <label for="enrollSem" class="form-label small fw-semibold mb-1">Semester</label>
+            <input id="enrollSem" type="text" class="form-control form-control-sm" value="Final Year" />
+          </div>
+        </div>
+
+        <div class="form-check form-switch mb-3">
+          <input class="form-check-input" type="checkbox" id="enrollUpdateExisting" />
+          <label class="form-check-label small" for="enrollUpdateExisting">
+            Update existing student photo if Roll No. exists
+          </label>
+        </div>
+
+        <!-- Live Capture Box -->
+        <div class="enroll-camera-wrap mb-2">
+          <video id="enrollVideo" autoplay playsinline muted class="w-100 rounded-3"></video>
+          <img id="enrollPreview" alt="Captured face preview" class="w-100 rounded-3 d-none" />
+          <div class="face-oval enroll-oval" id="enrollOval"></div>
+        </div>
+
+        <div class="d-flex gap-2 mb-2">
+          <button type="button" id="enrollCaptureBtn" class="btn btn-outline-primary flex-grow-1">
+            <i class="bi bi-camera me-1"></i>Capture Photo
+          </button>
+          <button type="button" id="enrollRetakeBtn" class="btn btn-outline-secondary d-none">
+            <i class="bi bi-arrow-counterclockwise me-1"></i>Retake
+          </button>
+        </div>
+
+        <div class="mb-3">
+          <label for="enrollPhotoInput" class="form-label small text-secondary mb-1">Or upload a face photo:</label>
+          <input type="file" id="enrollPhotoInput" class="form-control form-control-sm" accept="image/*" />
+        </div>
+
+        <div id="enrollError" class="alert alert-danger py-2 small d-none" role="alert"></div>
+        <div id="enrollSuccess" class="alert alert-success py-2 small d-none" role="status"></div>
+
+        <button type="submit" id="enrollSubmitBtn" class="btn btn-success btn-lg w-100">
+          <i class="bi bi-check2-circle me-1"></i>Save Student &amp; Face Template
+        </button>
+
+        <button type="button" id="enrollGoVerifyBtn" class="btn btn-primary w-100 mt-2 d-none">
+          Verify This Student Now &rarr;
+        </button>
+      </form>
+    </section>
+  </main>
+
+  <canvas id="captureCanvas" class="d-none"></canvas>
+  <script src="/static/js/mobile.js?v=3"></script>
+</body>
+</html>

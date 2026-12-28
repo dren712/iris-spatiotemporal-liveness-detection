@@ -1,12 +1,13 @@
 """Student verification & attendance marking API routes (Mobile Web2 Scanner)."""
 from datetime import date, datetime
+import io
 import json
 from pathlib import Path
 from typing import List, Optional
 import uuid
 
-import cv2
 import numpy as np
+from PIL import Image
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
@@ -40,36 +41,31 @@ def _get_threshold(db: Session, key: str, default: float) -> float:
     return default
 
 
+def _decode_image_rgb(raw: bytes) -> Optional[np.ndarray]:
+    try:
+        with Image.open(io.BytesIO(raw)) as im:
+            return np.asarray(im.convert("RGB"), dtype=np.uint8)
+    except Exception:
+        return None
+
+
 def _decode_uploaded_frames(files: List[UploadFile]) -> List[np.ndarray]:
     frames = []
     for f in files:
         raw = f.file.read()
         if not raw:
             continue
-        arr = np.frombuffer(raw, dtype=np.uint8)
-        img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+        img = _decode_image_rgb(raw)
         if img is not None:
             frames.append(img)
     return frames
 
 
 def _decode_video_file(video_file: UploadFile) -> List[np.ndarray]:
-    tmp_path = FAKE_UPLOAD_DIR / f"_tmp_{uuid.uuid4().hex}.webm"
-    try:
-        with open(tmp_path, "wb") as out:
-            out.write(video_file.file.read())
-        cap = cv2.VideoCapture(str(tmp_path))
-        frames = []
-        while len(frames) < 48:
-            ok, frame = cap.read()
-            if not ok:
-                break
-            frames.append(frame)
-        cap.release()
-        return frames
-    finally:
-        if tmp_path.exists():
-            tmp_path.unlink(missing_ok=True)
+    raise HTTPException(
+        status_code=400,
+        detail="Serverless ONNX mode expects JPEG/PNG frames (captured automatically by /mobile).",
+    )
 
 
 @router.get("/public/classes")
@@ -127,8 +123,7 @@ def enroll_student_public(
         raise HTTPException(status_code=400, detail="Roll No. and Full Name are required.")
 
     raw = photo.file.read()
-    arr = np.frombuffer(raw, dtype=np.uint8)
-    img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    img = _decode_image_rgb(raw)
     if img is None:
         raise HTTPException(status_code=400, detail="Invalid face photo image.")
 
@@ -154,7 +149,7 @@ def enroll_student_public(
         db.flush()
 
     fname = f"student_{roll}_{uuid.uuid4().hex[:6]}.jpg"
-    cv2.imwrite(str(STUDENT_UPLOAD_DIR / fname), img)
+    Image.fromarray(img).save(str(STUDENT_UPLOAD_DIR / fname), format="JPEG", quality=90)
     photo_url = f"/static/uploads/students/{fname}"
     student.photo_path = photo_url
     if updated:
@@ -228,7 +223,7 @@ def verify_attendance(
 
     reg_emb_json = student.template.face_embedding_json if student.template else None
     result = pipeline.verify(
-        frames_bgr=decoded_frames,
+        frames_rgb=decoded_frames,
         registered_embedding_json=reg_emb_json,
         face_threshold=face_thresh,
         liveness_threshold=live_thresh,
@@ -280,7 +275,7 @@ def verify_attendance(
     mid_frame = decoded_frames[len(decoded_frames) // 2]
     evidence_filename = f"fake_{student.roll_no}_{now.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}.jpg"
     evidence_path = FAKE_UPLOAD_DIR / evidence_filename
-    cv2.imwrite(str(evidence_path), mid_frame)
+    Image.fromarray(mid_frame).save(str(evidence_path), format="JPEG", quality=88)
     evidence_url = f"/static/uploads/fake_attempts/{evidence_filename}"
 
     fake_log = FakeAttemptLog(

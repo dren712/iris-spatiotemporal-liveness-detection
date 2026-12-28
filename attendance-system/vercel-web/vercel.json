@@ -1,0 +1,18 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://90f5f0426b81d4.app.lhr.life/api/:path*"
+    },
+    {
+      "source": "/static/uploads/:path*",
+      "destination": "https://90f5f0426b81d4.app.lhr.life/static/uploads/:path*"
+    },
+    {
+      "source": "/health",
+      "destination": "https://90f5f0426b81d4.app.lhr.life/health"
+    },
+    { "source": "/mobile", "destination": "/mobile.html" },
+    { "source": "/admin", "destination": "/admin.html" }
+  ]
+}
