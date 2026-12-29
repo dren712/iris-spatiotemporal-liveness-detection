@@ -32,6 +32,7 @@ from app.services.auth_service import (
     create_access_token,
     get_current_user,
     hash_password,
+    require_teacher,
     verify_password,
 )
 
@@ -49,6 +50,8 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.username == payload.username.strip()).first()
     if not user or not user.is_active or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid username or password")
+    if user.role not in ("teacher", "admin"):
+        raise HTTPException(status_code=403, detail="Only teachers and admins can sign in")
     token = create_access_token(user.id, user.username, user.role)
     return {
         "access_token": token,
@@ -76,7 +79,7 @@ def me(current_user: User = Depends(get_current_user)):
 @router.get("/dashboard/stats")
 def dashboard_stats(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_teacher),
 ):
     today = date.today()
     total_students = db.query(Student).count()
@@ -150,7 +153,7 @@ def dashboard_stats(
 @router.get("/students")
 def list_students(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_teacher),
 ):
     students = db.query(Student).order_by(Student.roll_no).all()
     return [
@@ -181,7 +184,7 @@ def create_student(
     email: Optional[str] = Form(None),
     photo: Optional[UploadFile] = File(default=None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_teacher),
 ):
     roll = roll_no.strip()
     if db.query(Student).filter(Student.roll_no == roll).first():
@@ -232,7 +235,7 @@ def update_student_photo(
     student_id: int,
     photo: UploadFile = File(...),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_teacher),
 ):
     student = db.query(Student).filter(Student.id == student_id).first()
     if not student:
@@ -266,11 +269,55 @@ def update_student_photo(
     return {"status": "ok", "face_detected": face_detected, "photo_url": student.photo_path}
 
 
+class StudentUpdate(BaseModel):
+    roll_no: str
+    full_name: str
+    department: str = "Computer Engineering"
+    semester: str = "Final Year"
+    email: Optional[str] = None
+    is_active: bool = True
+
+
+@router.put("/students/{student_id}")
+def update_student(
+    student_id: int,
+    payload: StudentUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_teacher),
+):
+    student = db.query(Student).filter(Student.id == student_id).first()
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found")
+    new_roll = payload.roll_no.strip()
+    if not new_roll or not payload.full_name.strip():
+        raise HTTPException(status_code=400, detail="Roll No. and Full Name are required")
+    existing = db.query(Student).filter(Student.roll_no == new_roll, Student.id != student_id).first()
+    if existing:
+        raise HTTPException(status_code=400, detail=f"Roll No. {new_roll} is already used by another student")
+
+    student.roll_no = new_roll
+    student.qr_token = f"PCP-CO-{new_roll}"
+    student.full_name = payload.full_name.strip()
+    student.department = payload.department.strip() or "Computer Engineering"
+    student.semester = payload.semester.strip() or "Final Year"
+    student.email = payload.email.strip() if payload.email and payload.email.strip() else None
+    student.is_active = bool(payload.is_active)
+    db.commit()
+    db.refresh(student)
+    return {
+        "id": student.id,
+        "roll_no": student.roll_no,
+        "full_name": student.full_name,
+        "qr_token": student.qr_token,
+        "is_active": student.is_active,
+    }
+
+
 @router.delete("/students/{student_id}")
 def delete_student(
     student_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_teacher),
 ):
     student = db.query(Student).filter(Student.id == student_id).first()
     if not student:
@@ -292,8 +339,13 @@ class ClassCreate(BaseModel):
 @router.get("/classes")
 def list_classes(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_teacher),
 ):
+    counts = dict(
+        db.query(AttendanceRecord.class_id, func.count(AttendanceRecord.id))
+        .group_by(AttendanceRecord.class_id)
+        .all()
+    )
     return [
         {
             "id": c.id,
@@ -302,6 +354,7 @@ def list_classes(
             "department": c.department,
             "semester": c.semester,
             "teacher_name": c.teacher_name,
+            "attendance_count": int(counts.get(c.id, 0)),
         }
         for c in db.query(ClassSubject).order_by(ClassSubject.code).all()
     ]
@@ -311,12 +364,49 @@ def list_classes(
 def create_class(
     payload: ClassCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_teacher),
 ):
-    if db.query(ClassSubject).filter(ClassSubject.code == payload.code.strip()).first():
-        raise HTTPException(status_code=400, detail="Class code already exists")
-    cls = ClassSubject(**payload.model_dump())
+    code = payload.code.strip().upper()
+    name = payload.name.strip()
+    if not code or not name:
+        raise HTTPException(status_code=400, detail="Subject code and name are required")
+    if db.query(ClassSubject).filter(ClassSubject.code == code).first():
+        raise HTTPException(status_code=400, detail="Subject code already exists")
+    cls = ClassSubject(
+        code=code,
+        name=name,
+        department=payload.department.strip() or "Computer Engineering",
+        semester=payload.semester.strip() or "Odd Sem 2026-2027",
+        teacher_name=payload.teacher_name.strip() if payload.teacher_name else current_user.full_name,
+    )
     db.add(cls)
+    db.commit()
+    db.refresh(cls)
+    return {"id": cls.id, "code": cls.code, "name": cls.name}
+
+
+@router.put("/classes/{class_id}")
+def update_class(
+    class_id: int,
+    payload: ClassCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_teacher),
+):
+    cls = db.query(ClassSubject).filter(ClassSubject.id == class_id).first()
+    if not cls:
+        raise HTTPException(status_code=404, detail="Subject not found")
+    code = payload.code.strip().upper()
+    name = payload.name.strip()
+    if not code or not name:
+        raise HTTPException(status_code=400, detail="Subject code and name are required")
+    dup = db.query(ClassSubject).filter(ClassSubject.code == code, ClassSubject.id != class_id).first()
+    if dup:
+        raise HTTPException(status_code=400, detail=f"Subject code {code} already exists")
+    cls.code = code
+    cls.name = name
+    cls.department = payload.department.strip() or "Computer Engineering"
+    cls.semester = payload.semester.strip() or "Odd Sem 2026-2027"
+    cls.teacher_name = payload.teacher_name.strip() if payload.teacher_name else None
     db.commit()
     db.refresh(cls)
     return {"id": cls.id, "code": cls.code, "name": cls.name}
@@ -326,7 +416,7 @@ def create_class(
 def delete_class(
     class_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_teacher),
 ):
     cls = db.query(ClassSubject).filter(ClassSubject.id == class_id).first()
     if not cls:
@@ -343,7 +433,7 @@ def list_attendance(
     marked_date: Optional[str] = None,
     roll_no: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_teacher),
 ):
     q = db.query(AttendanceRecord).join(Student).join(ClassSubject)
     if class_id:
@@ -375,7 +465,7 @@ def list_attendance(
 @router.get("/attendance/export")
 def export_attendance_csv(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_teacher),
 ):
     rows = (
         db.query(AttendanceRecord)
@@ -406,7 +496,7 @@ def export_attendance_csv(
 @router.get("/fake-attempts")
 def list_fake_attempts(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_teacher),
 ):
     rows = db.query(FakeAttemptLog).order_by(FakeAttemptLog.attempted_at.desc()).all()
     return [
@@ -430,7 +520,7 @@ def list_fake_attempts(
 def delete_fake_attempt(
     log_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_teacher),
 ):
     row = db.query(FakeAttemptLog).filter(FakeAttemptLog.id == log_id).first()
     if not row:
@@ -448,7 +538,7 @@ def delete_fake_attempt(
 @router.get("/reports/summary")
 def reports_summary(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_teacher),
 ):
     by_class = (
         db.query(ClassSubject.code, ClassSubject.name, func.count(AttendanceRecord.id))
@@ -497,7 +587,7 @@ class UserCreate(BaseModel):
 @router.get("/users")
 def list_users(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_teacher),
 ):
     return [
         {
@@ -515,7 +605,7 @@ def list_users(
 def create_user(
     payload: UserCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_teacher),
 ):
     if current_user.role != "admin":
         raise HTTPException(status_code=403, detail="Admin role required")
@@ -547,7 +637,7 @@ class FingerprintSyncRequest(BaseModel):
 @router.get("/fingerprint/status")
 def fingerprint_status(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_teacher),
 ):
     logs = db.query(FingerprintDeviceLog).order_by(FingerprintDeviceLog.synced_at.desc()).limit(20).all()
     ip_setting = db.query(SystemSetting).filter(SystemSetting.setting_key == "fingerprint_device_ip").first()
@@ -574,7 +664,7 @@ def fingerprint_status(
 def fingerprint_enroll(
     payload: FingerprintEnrollRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_teacher),
 ):
     student = db.query(Student).filter(Student.id == payload.student_id).first()
     if not student:
@@ -598,7 +688,7 @@ def fingerprint_enroll(
 def fingerprint_sync(
     payload: FingerprintSyncRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_teacher),
 ):
     student = db.query(Student).filter(Student.roll_no == payload.roll_no.strip()).first()
     if not student:
@@ -638,7 +728,7 @@ def fingerprint_sync(
 @router.get("/settings")
 def get_settings(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_teacher),
 ):
     rows = db.query(SystemSetting).all()
     data = {r.setting_key: r.setting_value for r in rows}
@@ -660,7 +750,7 @@ ALLOWED_SETTING_KEYS = {
 def update_settings(
     payload: dict,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_teacher),
 ):
     for k, v in payload.items():
         if k not in ALLOWED_SETTING_KEYS:

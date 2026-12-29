@@ -342,6 +342,54 @@ const enrollGoVerifyBtn = document.getElementById("enrollGoVerifyBtn");
 let enrollStream = null;
 let capturedEnrollBlob = null;
 let lastEnrolledRoll = "";
+let teacherToken = localStorage.getItem("fv_token") || "";
+
+const enrollAuthGate = document.getElementById("enrollAuthGate");
+const enrollFormWrap = document.getElementById("enrollFormWrap");
+const enrollLoginForm = document.getElementById("enrollLoginForm");
+const enrollLoginError = document.getElementById("enrollLoginError");
+const enrollLogoutBtn = document.getElementById("enrollLogoutBtn");
+
+function updateEnrollAccessUI() {
+  const authed = Boolean(teacherToken);
+  enrollAuthGate.classList.toggle("d-none", authed);
+  enrollFormWrap.classList.toggle("d-none", !authed);
+  if (authed) {
+    startEnrollCamera();
+  } else {
+    stopEnrollCamera();
+  }
+}
+
+enrollLoginForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  enrollLoginError.classList.add("d-none");
+  try {
+    const res = await fetch("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: document.getElementById("enrollLoginUser").value.trim(),
+        password: document.getElementById("enrollLoginPass").value,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Invalid teacher credentials");
+    teacherToken = data.access_token;
+    localStorage.setItem("fv_token", teacherToken);
+    enrollLoginForm.reset();
+    updateEnrollAccessUI();
+  } catch (err) {
+    enrollLoginError.textContent = err.message;
+    enrollLoginError.classList.remove("d-none");
+  }
+});
+
+enrollLogoutBtn.addEventListener("click", () => {
+  teacherToken = "";
+  localStorage.removeItem("fv_token");
+  updateEnrollAccessUI();
+});
 
 async function startEnrollCamera() {
   try {
@@ -387,7 +435,7 @@ function setMode(mode) {
     enrollGoVerifyBtn.classList.add("d-none");
     capturedEnrollBlob = null;
     enrollRetakeBtn.classList.add("d-none");
-    startEnrollCamera();
+    updateEnrollAccessUI();
   } else {
     stopEnrollCamera();
     setStep(1);
@@ -461,7 +509,17 @@ enrollForm.addEventListener("submit", async (e) => {
   fd.append("photo", capturedEnrollBlob, "enroll.jpg");
 
   try {
-    const res = await fetch("/api/public/enroll-student", { method: "POST", body: fd });
+    const res = await fetch("/api/public/enroll-student", {
+      method: "POST",
+      headers: teacherToken ? { Authorization: `Bearer ${teacherToken}` } : {},
+      body: fd,
+    });
+    if (res.status === 401 || res.status === 403) {
+      teacherToken = "";
+      localStorage.removeItem("fv_token");
+      updateEnrollAccessUI();
+      throw new Error("Teacher session expired. Please sign in again.");
+    }
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || "Enrollment failed");
     lastEnrolledRoll = data.roll_no;
