@@ -72,3 +72,13 @@ def get_current_user(
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found or inactive")
     return user
+
+
+def require_teacher(current_user: User = Depends(get_current_user)) -> User:
+    """Restrict admin/management endpoints strictly to teacher and admin (H.O.D.) accounts."""
+    if current_user.role not in ("teacher", "admin"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Teacher access required",
+        )
+    return current_user

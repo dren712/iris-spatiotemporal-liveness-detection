@@ -144,8 +144,23 @@ def test_admin_auth_and_verification_flow(client):
 
 def test_public_enroll_student_capture(client):
     photo_bytes = _make_jpeg_bytes(seed=99, shift=0)
+
+    # Unauthenticated enrollment must be blocked (teachers only)
+    unauth = client.post(
+        "/api/public/enroll-student",
+        data={"roll_no": "999", "full_name": "Unauthorized Student"},
+        files={"photo": ("999.jpg", io.BytesIO(photo_bytes), "image/jpeg")},
+    )
+    assert unauth.status_code == 401
+
+    # Teacher login succeeds and can enroll + edit students & subjects
+    login_res = client.post("/api/auth/login", json={"username": "teacher", "password": "teacher123"})
+    assert login_res.status_code == 200
+    headers = {"Authorization": f"Bearer {login_res.json()['access_token']}"}
+
     res = client.post(
         "/api/public/enroll-student",
+        headers=headers,
         data={
             "roll_no": "999",
             "full_name": "Demo Captured Student",
@@ -164,8 +179,40 @@ def test_public_enroll_student_capture(client):
     assert lk.status_code == 200
     assert lk.json()["has_face_template"] is True
 
+    # Edit student
+    upd_st = client.put(
+        f"/api/students/{body['id']}",
+        headers=headers,
+        json={
+            "roll_no": "999",
+            "full_name": "Demo Updated Student",
+            "email": "updated999@pcpolytechnic.edu",
+            "department": "Computer Engineering",
+            "semester": "Final Year",
+            "is_active": True,
+        },
+    )
+    assert upd_st.status_code == 200
+    assert upd_st.json()["full_name"] == "Demo Updated Student"
+
+    # Create + Edit + Delete subject
+    cls_res = client.post(
+        "/api/classes",
+        headers=headers,
+        json={"code": "CO6I-TMP", "name": "Temp Subject", "teacher_name": "Mrs. P.S. Unde"},
+    )
+    assert cls_res.status_code == 200
+    cls_id = cls_res.json()["id"]
+    upd_cls = client.put(
+        f"/api/classes/{cls_id}",
+        headers=headers,
+        json={"code": "CO6I-TMP", "name": "Updated Subject", "teacher_name": "Mrs. P.S. Unde"},
+    )
+    assert upd_cls.status_code == 200
+    classes_list = client.get("/api/classes", headers=headers).json()
+    assert any(c["id"] == cls_id and c["name"] == "Updated Subject" and "attendance_count" in c for c in classes_list)
+    assert client.delete(f"/api/classes/{cls_id}", headers=headers).status_code == 200
+
     # Clean up test student
-    login_res = client.post("/api/auth/login", json={"username": "admin", "password": "admin123"})
-    headers = {"Authorization": f"Bearer {login_res.json()['access_token']}"}
     del_res = client.delete(f"/api/students/{body['id']}", headers=headers)
     assert del_res.status_code == 200

@@ -125,28 +125,145 @@ async function loadDashboard() {
     .join("");
 }
 
+let studentsCache = [];
+let classesCache = [];
+let activeCamStudentId = null;
+let adminCamStream = null;
+
+async function refreshTeacherOptions() {
+  try {
+    const res = await api("/api/users");
+    if (!res.ok) return;
+    const users = await res.json();
+    document.getElementById("teacherOptions").innerHTML = users
+      .map((u) => `<option value="${escapeHtml(u.full_name)}"></option>`)
+      .join("");
+  } catch (_) {}
+}
+
 async function loadStudents() {
   const res = await api("/api/students");
   const rows = await res.json();
+  studentsCache = rows;
   document.getElementById("studentsBody").innerHTML = rows
     .map(
       (s) => `
       <tr>
         <td class="fw-bold">${escapeHtml(s.roll_no)}</td>
-        <td>${escapeHtml(s.full_name)}</td>
-        <td><code>${escapeHtml(s.qr_token)}</code></td>
+        <td>
+          ${escapeHtml(s.full_name)}
+          ${s.is_active === false ? '<span class="badge bg-secondary ms-1">Inactive</span>' : ""}
+        </td>
+        <td>
+          <button type="button" class="btn btn-sm btn-outline-dark py-0 px-2" onclick="openQrModal(${Number(s.id)})">
+            <i class="bi bi-qr-code me-1"></i>${escapeHtml(s.qr_token)}
+          </button>
+        </td>
         <td>${s.has_face_template ? '<span class="badge bg-success">Registered</span>' : '<span class="badge bg-warning">Missing</span>'}</td>
         <td>${s.fingerprint_enrolled ? `<span class="badge bg-info text-dark">${escapeHtml(s.fingerprint_template_id)}</span>` : `<button class="btn btn-outline-secondary btn-sm" onclick="enrollFp(${Number(s.id)})">Enroll FP</button>`}</td>
-        <td class="d-flex gap-1">
-          <label class="btn btn-sm btn-outline-primary mb-0">
-            Photo <input type="file" accept="image/*" hidden onchange="uploadStudentPhoto(${Number(s.id)}, this.files[0])" />
+        <td class="d-flex flex-wrap gap-1">
+          <button class="btn btn-sm btn-outline-success" title="Live Camera Face Capture" onclick="openCamEnroll(${Number(s.id)})"><i class="bi bi-camera"></i></button>
+          <label class="btn btn-sm btn-outline-primary mb-0" title="Upload Photo">
+            <i class="bi bi-upload"></i><input type="file" accept="image/*" hidden onchange="uploadStudentPhoto(${Number(s.id)}, this.files[0])" />
           </label>
-          <button class="btn btn-sm btn-outline-danger" onclick="deleteStudent(${Number(s.id)})"><i class="bi bi-trash"></i></button>
+          <button class="btn btn-sm btn-outline-secondary" title="Edit Student" onclick="openEditStudent(${Number(s.id)})"><i class="bi bi-pencil"></i></button>
+          <button class="btn btn-sm btn-outline-danger" title="Delete Student" onclick="deleteStudent(${Number(s.id)})"><i class="bi bi-trash"></i></button>
         </td>
       </tr>`
     )
     .join("");
 }
+
+window.openEditStudent = (id) => {
+  const s = studentsCache.find((x) => x.id === id);
+  if (!s) return;
+  document.getElementById("editStudentId").value = s.id;
+  document.getElementById("editStudentRoll").value = s.roll_no;
+  document.getElementById("editStudentName").value = s.full_name;
+  document.getElementById("editStudentEmail").value = s.email || "";
+  document.getElementById("editStudentDept").value = s.department || "Computer Engineering";
+  document.getElementById("editStudentSem").value = s.semester || "Final Year";
+  document.getElementById("editStudentActive").checked = s.is_active !== false;
+  new bootstrap.Modal(document.getElementById("editStudentModal")).show();
+};
+
+document.getElementById("editStudentForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const id = document.getElementById("editStudentId").value;
+  const res = await api(`/api/students/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      roll_no: document.getElementById("editStudentRoll").value,
+      full_name: document.getElementById("editStudentName").value,
+      email: document.getElementById("editStudentEmail").value,
+      department: document.getElementById("editStudentDept").value,
+      semester: document.getElementById("editStudentSem").value,
+      is_active: document.getElementById("editStudentActive").checked,
+    }),
+  });
+  if (res.ok) {
+    bootstrap.Modal.getInstance(document.getElementById("editStudentModal")).hide();
+    loadStudents();
+  } else {
+    alert((await res.json()).detail || "Update failed");
+  }
+});
+
+window.openQrModal = (id) => {
+  const s = studentsCache.find((x) => x.id === id);
+  if (!s) return;
+  document.getElementById("qrModalName").textContent = `${s.full_name} (Roll ${s.roll_no})`;
+  document.getElementById("qrModalMeta").textContent = `${s.department} • ${s.semester}`;
+  document.getElementById("qrModalToken").textContent = s.qr_token;
+  document.getElementById("qrModalImg").src =
+    `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(s.qr_token)}`;
+  new bootstrap.Modal(document.getElementById("qrModal")).show();
+};
+
+function stopAdminCam() {
+  if (adminCamStream) {
+    adminCamStream.getTracks().forEach((t) => t.stop());
+    adminCamStream = null;
+  }
+}
+
+document.getElementById("cameraEnrollModal").addEventListener("hidden.bs.modal", stopAdminCam);
+
+window.openCamEnroll = async (id) => {
+  const s = studentsCache.find((x) => x.id === id);
+  if (!s) return;
+  activeCamStudentId = id;
+  document.getElementById("camEnrollTitle").textContent = `Capture Face — ${s.full_name} (${s.roll_no})`;
+  document.getElementById("camEnrollStatus").textContent = "Align student face and click Capture & Save Embedding.";
+  new bootstrap.Modal(document.getElementById("cameraEnrollModal")).show();
+  try {
+    adminCamStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+    document.getElementById("adminCamVideo").srcObject = adminCamStream;
+  } catch (_) {
+    document.getElementById("camEnrollStatus").textContent = "Camera unavailable — use the upload icon instead.";
+  }
+};
+
+document.getElementById("adminCamSaveBtn").addEventListener("click", async () => {
+  if (!adminCamStream || !activeCamStudentId) return;
+  const video = document.getElementById("adminCamVideo");
+  const canvas = document.getElementById("adminCamCanvas");
+  canvas.width = video.videoWidth || 640;
+  canvas.height = video.videoHeight || 480;
+  canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
+  const fd = new FormData();
+  fd.append("photo", blob, "capture.jpg");
+  const res = await api(`/api/students/${activeCamStudentId}/photo`, { method: "POST", body: fd });
+  if (res.ok) {
+    stopAdminCam();
+    bootstrap.Modal.getInstance(document.getElementById("cameraEnrollModal")).hide();
+    loadStudents();
+  } else {
+    document.getElementById("camEnrollStatus").textContent = (await res.json()).detail || "Failed to save face";
+  }
+});
 
 document.getElementById("addStudentForm").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -184,14 +301,60 @@ window.deleteStudent = async (id) => {
 };
 
 async function loadClasses() {
+  refreshTeacherOptions();
   const res = await api("/api/classes");
   const rows = await res.json();
+  classesCache = rows;
   document.getElementById("classesBody").innerHTML = rows
     .map(
-      (c) => `<tr><td class="fw-bold">${escapeHtml(c.code)}</td><td>${escapeHtml(c.name)}</td><td>${escapeHtml(c.department)}</td><td>${escapeHtml(c.teacher_name || "-")}</td><td><button class="btn btn-sm btn-outline-danger" onclick="deleteClass(${Number(c.id)})"><i class="bi bi-trash"></i></button></td></tr>`
+      (c) => `<tr>
+        <td class="fw-bold">${escapeHtml(c.code)}</td>
+        <td>${escapeHtml(c.name)}</td>
+        <td>${escapeHtml(c.semester || "-")}</td>
+        <td>${escapeHtml(c.teacher_name || "-")}</td>
+        <td><span class="badge bg-primary-subtle text-primary">${Number(c.attendance_count || 0)}</span></td>
+        <td class="d-flex gap-1">
+          <button class="btn btn-sm btn-outline-secondary" title="Edit Subject" onclick="openEditClass(${Number(c.id)})"><i class="bi bi-pencil"></i></button>
+          <button class="btn btn-sm btn-outline-danger" title="Delete Subject" onclick="deleteClass(${Number(c.id)})"><i class="bi bi-trash"></i></button>
+        </td>
+      </tr>`
     )
     .join("");
 }
+
+window.openEditClass = (id) => {
+  const c = classesCache.find((x) => x.id === id);
+  if (!c) return;
+  document.getElementById("editClassId").value = c.id;
+  document.getElementById("editClassCode").value = c.code;
+  document.getElementById("editClassName").value = c.name;
+  document.getElementById("editClassDept").value = c.department || "Computer Engineering";
+  document.getElementById("editClassSem").value = c.semester || "Odd Sem 2026-2027";
+  document.getElementById("editClassTeacher").value = c.teacher_name || "";
+  new bootstrap.Modal(document.getElementById("editClassModal")).show();
+};
+
+document.getElementById("editClassForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const id = document.getElementById("editClassId").value;
+  const res = await api(`/api/classes/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      code: document.getElementById("editClassCode").value,
+      name: document.getElementById("editClassName").value,
+      department: document.getElementById("editClassDept").value,
+      semester: document.getElementById("editClassSem").value,
+      teacher_name: document.getElementById("editClassTeacher").value,
+    }),
+  });
+  if (res.ok) {
+    bootstrap.Modal.getInstance(document.getElementById("editClassModal")).hide();
+    loadClasses();
+  } else {
+    alert((await res.json()).detail || "Update failed");
+  }
+});
 
 document.getElementById("addClassForm").addEventListener("submit", async (e) => {
   e.preventDefault();

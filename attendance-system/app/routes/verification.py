@@ -24,8 +24,10 @@ from app.models.db_models import (
     FakeAttemptLog,
     Student,
     SystemSetting,
+    User,
 )
 from app.services.ai_pipeline import get_ai_pipeline
+from app.services.auth_service import require_teacher
 
 router = APIRouter(prefix="/api", tags=["Verification"])
 
@@ -119,8 +121,9 @@ def enroll_student_public(
     update_existing: bool = Form(False),
     photo: UploadFile = File(...),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_teacher),
 ):
-    """Capture and register a student with a live face photo & 576-d embedding."""
+    """Capture and register a student with a live face photo & 576-d embedding (Teacher only)."""
     roll = roll_no.strip()
     name = full_name.strip()
     if not roll or not name:
