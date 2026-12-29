@@ -110,7 +110,11 @@ def dashboard_stats(
             "fingerprint_enrolled": fingerprint_enrolled,
         },
         "system": {
-            "db_backend": "MySQL" if DATABASE_URL.startswith("mysql") else "SQLite (MySQL-compatible schema)",
+            "db_backend": (
+                "PostgreSQL (Supabase)"
+                if DATABASE_URL.startswith(("postgres://", "postgresql"))
+                else ("MySQL" if DATABASE_URL.startswith("mysql") else "SQLite (MySQL-compatible schema)")
+            ),
             "liveness_model": "MobileNetV3-Small + LSTM (16x224x224)",
             "checkpoint_loaded": pipeline.checkpoint_loaded,
         },
